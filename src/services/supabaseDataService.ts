@@ -460,6 +460,7 @@ export async function loadCompanyDatabaseFromSupabase(
           .select('*')
           .eq('empresa_id', empresaId)
           .is('deleted_at', null)
+          .order('created_at', { ascending: true })
       : Promise.resolve({ data: [], error: null }),
     role === 'admin'
       ? sb
@@ -719,6 +720,43 @@ export async function dbCreateCompany(
     cnpj: data.cnpj,
     phone: data.telefone,
     contactName: data.contato_nome,
+    city: data.cidade || undefined,
+  };
+}
+
+export async function dbUpdateCompany(
+  empresaId: string,
+  dbUuid: string,
+  payload: Omit<Company, 'id'>
+): Promise<Company> {
+  const sb = getSupabaseClient();
+  const { data, error } = await sb
+    .from('clientes_empresas')
+    .update({
+      razao_social: payload.corporateName.trim(),
+      cnpj: (payload.cnpj || '').trim(),
+      telefone: (payload.phone || '').trim(),
+      contato_nome: (payload.contactName || '').trim(),
+      cidade: payload.city?.trim() || null,
+    })
+    .eq('id', dbUuid)
+    .eq('empresa_id', empresaId)
+    .is('deleted_at', null)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(toFriendlySupabaseError(error, 'Erro ao atualizar empresa cliente.'));
+  }
+
+  return {
+    id: data.codigo_legado || data.id,
+    dbUuid: data.id,
+    company_id: data.empresa_id,
+    corporateName: data.razao_social,
+    cnpj: data.cnpj || '',
+    phone: data.telefone || '',
+    contactName: data.contato_nome || '',
     city: data.cidade || undefined,
   };
 }
@@ -1317,15 +1355,26 @@ export async function dbSaveNote(
   empresaId: string,
   actorName: string,
   payload: Omit<NoteRecord, 'id' | 'company_id' | 'criadoPor' | 'criadoEm'>,
-  editingId?: string
+  editingId?: string,
+  clienteEmpresaUuid?: string | null
 ): Promise<NoteRecord> {
+  if (!payload.items || payload.items.length === 0) {
+    throw new Error('Adicione pelo menos 1 item válido ao pedido.');
+  }
+
   const sb = getSupabaseClient();
   const noteId = editingId || generateUuid();
+
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const resolvedClientUuid = clienteEmpresaUuid
+    ? clienteEmpresaUuid
+    : (payload.empresaId && uuidRegex.test(payload.empresaId) ? payload.empresaId : null);
 
   if (editingId) {
     const { error: upErr } = await sb
       .from('notas')
       .update({
+        cliente_empresa_id: resolvedClientUuid,
         data: payload.data,
         data_saida: payload.dataSaida || null,
         cliente_nome: payload.clienteNome,
@@ -1338,7 +1387,10 @@ export async function dbSaveNote(
         status: payload.status,
       })
       .eq('id', editingId)
-      .eq('empresa_id', empresaId);
+      .eq('empresa_id', empresaId)
+      .is('deleted_at', null)
+      .select('id')
+      .single();
     if (upErr) throw new Error(toFriendlySupabaseError(upErr, 'Erro ao atualizar nota/pedido.'));
 
     // Soft-delete previous items cleanly
@@ -1355,6 +1407,7 @@ export async function dbSaveNote(
     const { error: insErr } = await sb.from('notas').insert({
       id: noteId,
       empresa_id: empresaId,
+      cliente_empresa_id: resolvedClientUuid,
       numero: 0, // assigned atomically per company by trg_notas_prepare
       data: payload.data,
       data_saida: payload.dataSaida || null,
@@ -1371,13 +1424,15 @@ export async function dbSaveNote(
     if (insErr) throw new Error(toFriendlySupabaseError(insErr, 'Erro ao criar nota/pedido.'));
   }
 
-  const itemRows = payload.items.map((it) => ({
+  const baseItemMs = Date.now();
+  const itemRows = payload.items.map((it, idx) => ({
     id: generateUuid(),
     empresa_id: empresaId,
     nota_id: noteId,
     descricao: it.descricao,
     quantidade: it.quantidade,
     preco_unitario: it.precoUnitario,
+    created_at: new Date(baseItemMs + idx).toISOString(),
   }));
 
   if (itemRows.length > 0) {
@@ -1390,6 +1445,7 @@ export async function dbSaveNote(
     .select('*')
     .eq('id', noteId)
     .eq('empresa_id', empresaId)
+    .is('deleted_at', null)
     .single();
   if (fetchErr || !savedNote) {
     throw new Error(toFriendlySupabaseError(fetchErr, 'Erro ao recarregar nota salva.'));
@@ -1400,7 +1456,8 @@ export async function dbSaveNote(
     .select('*')
     .eq('nota_id', noteId)
     .eq('empresa_id', empresaId)
-    .is('deleted_at', null);
+    .is('deleted_at', null)
+    .order('created_at', { ascending: true });
   if (savedItemsErr) {
     throw new Error(toFriendlySupabaseError(savedItemsErr, 'Erro ao recarregar itens da nota.'));
   }
@@ -1443,7 +1500,8 @@ export async function dbUpdateNoteStatus(
     .from('notas')
     .update({ status })
     .eq('id', noteId)
-    .eq('empresa_id', empresaId);
+    .eq('empresa_id', empresaId)
+    .is('deleted_at', null);
   if (error) throw new Error(toFriendlySupabaseError(error, 'Erro ao atualizar status da nota.'));
 }
 

@@ -1025,6 +1025,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
   const [inscricao, setInscricao] = useState('');
   const [fone, setFone] = useState('');
   const [endereco, setEndereco] = useState('');
+  const [entreguePor, setEntreguePor] = useState('');
   const [status, setStatus] = useState<NoteStatus>('emitida');
   const [items, setItems] = useState<NoteItem[]>([
     { id: 'IT-1', descricao: '', quantidade: 1, precoUnitario: 0, total: 0 },
@@ -1047,7 +1048,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
     savePedidoEmitterProfile(tenantKey, DEFAULT_EMITTER_PROFILE);
   };
 
-  const openNewForm = () => {
+  const resetFormState = () => {
     setEditingId(undefined);
     setNumero(nextNoteNumber);
     const today = toISODate();
@@ -1060,6 +1061,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
     setInscricao('');
     setFone('');
     setEndereco('');
+    setEntreguePor('');
     setStatus('emitida');
     setItems([
       {
@@ -1071,6 +1073,16 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
       },
     ]);
     setFormError(null);
+  };
+
+  const handleCancelForm = () => {
+    resetFormState();
+    onSyncPrintPreview?.(null);
+    setViewMode('list');
+  };
+
+  const openNewForm = () => {
+    resetFormState();
     setViewMode('form');
   };
 
@@ -1079,13 +1091,17 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
     setNumero(note.numero);
     setDataEntrada(note.data || toISODate());
     setDataSaida(note.dataSaida || '');
-    setSelectedCompanyId(note.empresaId || 'manual');
+    const matchedCompany = note.empresaId
+      ? companies.find((c) => c.dbUuid === note.empresaId || c.id === note.empresaId)
+      : undefined;
+    setSelectedCompanyId(matchedCompany?.id || 'manual');
     setSelectedOrderId(note.osId || '');
     setClienteNome(note.clienteNome);
     setCnpjCpf(formatCpfCnpjMask(note.cnpj));
     setInscricao(note.inscricao || '');
     setFone(note.contato || '');
     setEndereco(note.endereco || '');
+    setEntreguePor(note.entreguePor || '');
     setStatus(note.status);
     setItems(
       note.items.length > 0
@@ -1255,6 +1271,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
       inscricao: inscricao.trim() || undefined,
       contato: fone.trim(),
       endereco: endereco.trim() || undefined,
+      entreguePor: entreguePor.trim() || undefined,
       osId: selectedOrderId || undefined,
       status,
       items: items.filter((it) => it.descricao.trim() !== '' || it.total > 0),
@@ -1273,6 +1290,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
       inscricao,
       fone,
       endereco,
+      entreguePor,
       selectedOrderId,
       status,
       items,
@@ -1330,6 +1348,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
           inscricao: inscricao.trim() || undefined,
           contato: fone.trim(),
           endereco: endereco.trim() || undefined,
+          entreguePor: entreguePor.trim() || undefined,
           osId: selectedOrderId || undefined,
           status,
           items: normalizedItems,
@@ -1339,6 +1358,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
       );
 
       if (saved) {
+        resetFormState();
         setPreviewNoteId(saved.id);
         setViewMode('preview');
       } else {
@@ -1365,6 +1385,20 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
   }, [notas, globalSearchQuery]);
 
   const previewNote = notas.find((n) => n.id === previewNoteId) || null;
+
+  useEffect(() => {
+    if (!editingId) {
+      setNumero(nextNoteNumber);
+    }
+  }, [nextNoteNumber, editingId]);
+
+  useEffect(() => {
+    if (viewMode === 'preview' && !previewNote) {
+      setPreviewNoteId(null);
+      onSyncPrintPreview?.(null);
+      setViewMode('list');
+    }
+  }, [viewMode, previewNote, onSyncPrintPreview]);
 
   useEffect(() => {
     if (!onSyncPrintPreview) return;
@@ -1660,7 +1694,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                             setPreviewNoteId(note.id);
                             setViewMode('preview');
                           }}
-                          className="liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+                          className="liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Eye className="w-4 h-4 text-indigo-600" />
                           <span>Visualizar</span>
@@ -1668,7 +1702,9 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => openEditForm(note)}
-                          className="liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+                          title="Editar pedido"
+                          aria-label="Editar pedido"
+                          className="liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Edit3 className="w-4 h-4 text-indigo-600" />
                           <span>Editar</span>
@@ -1676,17 +1712,25 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            onMarkNotePrinted(note.id);
+                            if (note.status === 'emitida') {
+                              onMarkNotePrinted(note.id);
+                            }
                             onTriggerPrint(note, emitter);
                           }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Printer className="w-4 h-4" />
                           <span>Imprimir A5</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteNote(note.id)}
+                          onClick={() => {
+                            if (previewNoteId === note.id) {
+                              setPreviewNoteId(null);
+                              onSyncPrintPreview?.(null);
+                            }
+                            onDeleteNote(note.id);
+                          }}
                           aria-label="Excluir pedido"
                           className="min-h-[44px] min-w-[44px] rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 inline-flex items-center justify-center cursor-pointer"
                           title="Excluir pedido"
@@ -1795,7 +1839,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                                   setPreviewNoteId(note.id);
                                   setViewMode('preview');
                                 }}
-                                className="liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                                className="liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <Eye className="w-3.5 h-3.5 text-indigo-600" />
                                 <span>Visualizar</span>
@@ -1803,7 +1847,9 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openEditForm(note)}
-                                className="liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                                title="Editar pedido"
+                                aria-label="Editar pedido"
+                                className="liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <Edit3 className="w-3.5 h-3.5 text-indigo-600" />
                                 <span>Editar</span>
@@ -1811,17 +1857,25 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  onMarkNotePrinted(note.id);
+                                  if (note.status === 'emitida') {
+                                    onMarkNotePrinted(note.id);
+                                  }
                                   onTriggerPrint(note, emitter);
                                 }}
-                                className="min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1 cursor-pointer"
+                                className="min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <Printer className="w-3.5 h-3.5" />
                                 <span>Imprimir A5</span>
                               </button>
                               <button
                                 type="button"
-                                onClick={() => onDeleteNote(note.id)}
+                                onClick={() => {
+                                  if (previewNoteId === note.id) {
+                                    setPreviewNoteId(null);
+                                    onSyncPrintPreview?.(null);
+                                  }
+                                  onDeleteNote(note.id);
+                                }}
                                 className="btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
                                 title="Excluir pedido"
                                 aria-label="Excluir pedido"
@@ -1848,7 +1902,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
-                onClick={() => setViewMode('list')}
+                onClick={handleCancelForm}
                 className="liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0"
                 aria-label="Voltar para lista"
               >
@@ -2038,6 +2092,19 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                     />
                   </div>
                 </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700 block mb-1">
+                    Entregue por
+                  </label>
+                  <input
+                    type="text"
+                    value={entreguePor}
+                    onChange={(e) => setEntreguePor(e.target.value)}
+                    placeholder="Nome de quem entregou / retirou"
+                    className={inputClass}
+                  />
+                </div>
               </div>
 
               {/* Services Items Block */}
@@ -2186,6 +2253,14 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      onClick={handleCancelForm}
+                      className="liquid-glass-pill min-h-[44px] px-4 py-2.5 rounded-full text-xs font-bold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>Cancelar</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => onTriggerPrint(liveDraftNote, emitter)}
                       className="liquid-glass-pill min-h-[44px] px-4 py-2.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
                     >
@@ -2203,7 +2278,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                         {isSaving
                           ? 'Salvando...'
                           : editingId
-                          ? 'Salvar Pedido'
+                          ? 'Salvar Alterações'
                           : 'Emitir Pedido'}
                       </span>
                     </button>
@@ -2253,6 +2328,8 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setPreviewNoteId(null);
+                  onSyncPrintPreview?.(null);
                   setViewMode('list');
                 }}
                 className="liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0"
@@ -2264,6 +2341,11 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                 <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
                   <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
                   <span>Pedido Nº {formatPedidoNumber(previewNote.numero)}</span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${NOTE_STATUS_META[previewNote.status].badgeClass}`}
+                  >
+                    {NOTE_STATUS_META[previewNote.status].label}
+                  </span>
                 </h3>
                 <p className="text-[11px] font-medium text-slate-600">
                   Formato A5 Retrato (148 × 210 mm) • 15 linhas • Total
@@ -2276,7 +2358,9 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
               <button
                 type="button"
                 onClick={() => openEditForm(previewNote)}
-                className="liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+                title="Editar pedido"
+                aria-label="Editar pedido"
+                className="liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Edit3 className="w-4 h-4 text-indigo-600" />
                 <span>Editar</span>
@@ -2285,10 +2369,12 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onMarkNotePrinted(previewNote.id);
+                  if (previewNote.status === 'emitida') {
+                    onMarkNotePrinted(previewNote.id);
+                  }
                   onTriggerPrint(previewNote, emitter);
                 }}
-                className="min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
                 <span>Imprimir A5</span>

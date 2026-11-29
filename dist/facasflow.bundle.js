@@ -1137,6 +1137,7 @@ exports.signUpWithSupabase = signUpWithSupabase;
 exports.signOutSupabase = signOutSupabase;
 exports.loadCompanyDatabaseFromSupabase = loadCompanyDatabaseFromSupabase;
 exports.dbCreateCompany = dbCreateCompany;
+exports.dbUpdateCompany = dbUpdateCompany;
 exports.dbSoftDeleteCompany = dbSoftDeleteCompany;
 exports.dbBulkSoftDeleteOrders = dbBulkSoftDeleteOrders;
 exports.dbBulkSoftDeleteDeliveries = dbBulkSoftDeleteDeliveries;
@@ -1539,6 +1540,7 @@ async function loadCompanyDatabaseFromSupabase(empresaId, role) {
                 .select('*')
                 .eq('empresa_id', empresaId)
                 .is('deleted_at', null)
+                .order('created_at', { ascending: true })
             : Promise.resolve({ data: [], error: null }),
         role === 'admin'
             ? sb
@@ -1764,6 +1766,36 @@ async function dbCreateCompany(empresaId, codigoLegado, payload) {
         cnpj: data.cnpj,
         phone: data.telefone,
         contactName: data.contato_nome,
+        city: data.cidade || undefined,
+    };
+}
+async function dbUpdateCompany(empresaId, dbUuid, payload) {
+    const sb = (0, supabaseClient_1.getSupabaseClient)();
+    const { data, error } = await sb
+        .from('clientes_empresas')
+        .update({
+        razao_social: payload.corporateName.trim(),
+        cnpj: (payload.cnpj || '').trim(),
+        telefone: (payload.phone || '').trim(),
+        contato_nome: (payload.contactName || '').trim(),
+        cidade: payload.city?.trim() || null,
+    })
+        .eq('id', dbUuid)
+        .eq('empresa_id', empresaId)
+        .is('deleted_at', null)
+        .select('*')
+        .single();
+    if (error) {
+        throw new Error(toFriendlySupabaseError(error, 'Erro ao atualizar empresa cliente.'));
+    }
+    return {
+        id: data.codigo_legado || data.id,
+        dbUuid: data.id,
+        company_id: data.empresa_id,
+        corporateName: data.razao_social,
+        cnpj: data.cnpj || '',
+        phone: data.telefone || '',
+        contactName: data.contato_nome || '',
         city: data.cidade || undefined,
     };
 }
@@ -2254,13 +2286,21 @@ async function dbRevertStockMovement(empresaId, movement, currentItem, actorName
     };
 }
 // NOTAS (server-side total + soft delete)
-async function dbSaveNote(empresaId, actorName, payload, editingId) {
+async function dbSaveNote(empresaId, actorName, payload, editingId, clienteEmpresaUuid) {
+    if (!payload.items || payload.items.length === 0) {
+        throw new Error('Adicione pelo menos 1 item válido ao pedido.');
+    }
     const sb = (0, supabaseClient_1.getSupabaseClient)();
     const noteId = editingId || generateUuid();
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const resolvedClientUuid = clienteEmpresaUuid
+        ? clienteEmpresaUuid
+        : (payload.empresaId && uuidRegex.test(payload.empresaId) ? payload.empresaId : null);
     if (editingId) {
         const { error: upErr } = await sb
             .from('notas')
             .update({
+            cliente_empresa_id: resolvedClientUuid,
             data: payload.data,
             data_saida: payload.dataSaida || null,
             cliente_nome: payload.clienteNome,
@@ -2273,7 +2313,10 @@ async function dbSaveNote(empresaId, actorName, payload, editingId) {
             status: payload.status,
         })
             .eq('id', editingId)
-            .eq('empresa_id', empresaId);
+            .eq('empresa_id', empresaId)
+            .is('deleted_at', null)
+            .select('id')
+            .single();
         if (upErr)
             throw new Error(toFriendlySupabaseError(upErr, 'Erro ao atualizar nota/pedido.'));
         // Soft-delete previous items cleanly
@@ -2291,6 +2334,7 @@ async function dbSaveNote(empresaId, actorName, payload, editingId) {
         const { error: insErr } = await sb.from('notas').insert({
             id: noteId,
             empresa_id: empresaId,
+            cliente_empresa_id: resolvedClientUuid,
             numero: 0, // assigned atomically per company by trg_notas_prepare
             data: payload.data,
             data_saida: payload.dataSaida || null,
@@ -2307,13 +2351,15 @@ async function dbSaveNote(empresaId, actorName, payload, editingId) {
         if (insErr)
             throw new Error(toFriendlySupabaseError(insErr, 'Erro ao criar nota/pedido.'));
     }
-    const itemRows = payload.items.map((it) => ({
+    const baseItemMs = Date.now();
+    const itemRows = payload.items.map((it, idx) => ({
         id: generateUuid(),
         empresa_id: empresaId,
         nota_id: noteId,
         descricao: it.descricao,
         quantidade: it.quantidade,
         preco_unitario: it.precoUnitario,
+        created_at: new Date(baseItemMs + idx).toISOString(),
     }));
     if (itemRows.length > 0) {
         const { error: itemErr } = await sb.from('nota_itens').insert(itemRows);
@@ -2325,6 +2371,7 @@ async function dbSaveNote(empresaId, actorName, payload, editingId) {
         .select('*')
         .eq('id', noteId)
         .eq('empresa_id', empresaId)
+        .is('deleted_at', null)
         .single();
     if (fetchErr || !savedNote) {
         throw new Error(toFriendlySupabaseError(fetchErr, 'Erro ao recarregar nota salva.'));
@@ -2334,7 +2381,8 @@ async function dbSaveNote(empresaId, actorName, payload, editingId) {
         .select('*')
         .eq('nota_id', noteId)
         .eq('empresa_id', empresaId)
-        .is('deleted_at', null);
+        .is('deleted_at', null)
+        .order('created_at', { ascending: true });
     if (savedItemsErr) {
         throw new Error(toFriendlySupabaseError(savedItemsErr, 'Erro ao recarregar itens da nota.'));
     }
@@ -2371,7 +2419,8 @@ async function dbUpdateNoteStatus(empresaId, noteId, status) {
         .from('notas')
         .update({ status })
         .eq('id', noteId)
-        .eq('empresa_id', empresaId);
+        .eq('empresa_id', empresaId)
+        .is('deleted_at', null);
     if (error)
         throw new Error(toFriendlySupabaseError(error, 'Erro ao atualizar status da nota.'));
 }
@@ -5003,17 +5052,20 @@ exports.CompaniesCrmSection = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const financeEngine_1 = require("../utils/financeEngine");
-const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCompany, onAddCompany, onDeleteCompany, onDeleteOrder, onAddDieForCompany, }) => {
+const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCompany, onAddCompany, onUpdateCompany, onDeleteCompany, onDeleteOrder, onAddDieForCompany, }) => {
     const activeCompany = companies.find((c) => c.id === selectedCompanyId) || companies[0] || null;
     const [showNewCompanyForm, setShowNewCompanyForm] = (0, react_1.useState)(companies.length === 0);
+    const [editingCompanyId, setEditingCompanyId] = (0, react_1.useState)(null);
     const [newCorpName, setNewCorpName] = (0, react_1.useState)('');
     const [newCnpj, setNewCnpj] = (0, react_1.useState)('');
     const [newPhone, setNewPhone] = (0, react_1.useState)('');
     const [newContact, setNewContact] = (0, react_1.useState)('');
+    const [newCity, setNewCity] = (0, react_1.useState)('');
+    const formRef = (0, react_1.useRef)(null);
     const [toolDesc, setToolDesc] = (0, react_1.useState)('');
     const [toolAmount, setToolAmount] = (0, react_1.useState)('');
     const [toolModality, setToolModality] = (0, react_1.useState)('boleto');
-    const [isCreatingCompany, setIsCreatingCompany] = (0, react_1.useState)(false);
+    const [isSavingCompany, setIsSavingCompany] = (0, react_1.useState)(false);
     const [isCreatingDie, setIsCreatingDie] = (0, react_1.useState)(false);
     const [deletingKey, setDeletingKey] = (0, react_1.useState)(null);
     const ordersByCompanyId = (0, react_1.useMemo)(() => {
@@ -5027,28 +5079,70 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
         }
         return map;
     }, [orders]);
-    const handleCreateCompany = async (e) => {
+    const resetCompanyForm = () => {
+        setEditingCompanyId(null);
+        setNewCorpName('');
+        setNewCnpj('');
+        setNewPhone('');
+        setNewContact('');
+        setNewCity('');
+        setShowNewCompanyForm(false);
+    };
+    const openNewCompanyForm = () => {
+        setEditingCompanyId(null);
+        setNewCorpName('');
+        setNewCnpj('');
+        setNewPhone('');
+        setNewContact('');
+        setNewCity('');
+        setShowNewCompanyForm((prev) => (editingCompanyId !== null ? true : !prev));
+    };
+    const openEditCompanyForm = (comp) => {
+        onSelectCompany(comp.id);
+        setEditingCompanyId(comp.id);
+        setNewCorpName(comp.corporateName || '');
+        setNewCnpj(comp.cnpj || '');
+        setNewPhone(comp.phone || '');
+        setNewContact(comp.contactName || '');
+        setNewCity(comp.city || '');
+        setShowNewCompanyForm(true);
+        setTimeout(() => {
+            formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 50);
+    };
+    const handleCompanySubmit = async (e) => {
         e.preventDefault();
-        if (isCreatingCompany || !newCorpName.trim())
+        if (isSavingCompany || !newCorpName.trim())
             return;
-        setIsCreatingCompany(true);
+        setIsSavingCompany(true);
         try {
-            const ok = await onAddCompany({
-                corporateName: newCorpName.trim(),
-                cnpj: newCnpj.trim() || '00.000.000/0001-00',
-                phone: newPhone.trim() || '(11) 99999-0000',
-                contactName: newContact.trim() || 'Compras / PCP',
-            });
-            if (ok !== false) {
-                setNewCorpName('');
-                setNewCnpj('');
-                setNewPhone('');
-                setNewContact('');
-                setShowNewCompanyForm(false);
+            if (editingCompanyId && onUpdateCompany) {
+                const ok = await onUpdateCompany(editingCompanyId, {
+                    corporateName: newCorpName.trim(),
+                    cnpj: newCnpj.trim(),
+                    phone: newPhone.trim(),
+                    contactName: newContact.trim(),
+                    city: newCity.trim() || undefined,
+                });
+                if (ok !== false) {
+                    resetCompanyForm();
+                }
+            }
+            else {
+                const ok = await onAddCompany({
+                    corporateName: newCorpName.trim(),
+                    cnpj: newCnpj.trim() || '00.000.000/0001-00',
+                    phone: newPhone.trim() || '(11) 99999-0000',
+                    contactName: newContact.trim() || 'Compras / PCP',
+                    city: newCity.trim() || undefined,
+                });
+                if (ok !== false) {
+                    resetCompanyForm();
+                }
             }
         }
         finally {
-            setIsCreatingCompany(false);
+            setIsSavingCompany(false);
         }
     };
     const handleCreateDieInCompany = async (e) => {
@@ -5075,6 +5169,9 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
         setDeletingKey(key);
         try {
             await onDeleteCompany(companyId);
+            if (editingCompanyId === companyId) {
+                resetCompanyForm();
+            }
         }
         finally {
             setDeletingKey(null);
@@ -5100,20 +5197,29 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
             react_1.default.createElement("div", null,
                 react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 tracking-tight frosted-text-depth" }, "Cadastro de Empresas"),
                 react_1.default.createElement("p", { className: "text-xs font-medium text-slate-700" }, "Selecione uma empresa para consultar todo o hist\u00F3rico de facas ou cadastrar uma nova ferramenta vinculada.")),
-            react_1.default.createElement("button", { type: "button", onClick: () => setShowNewCompanyForm((prev) => !prev), className: "liquid-glass-pill inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold text-slate-900 hover:text-indigo-700 transition cursor-pointer" },
+            react_1.default.createElement("button", { type: "button", onClick: openNewCompanyForm, className: "liquid-glass-pill inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold text-slate-900 hover:text-indigo-700 transition cursor-pointer" },
                 react_1.default.createElement(lucide_react_1.Plus, { className: "w-4 h-4 text-indigo-600" }),
-                react_1.default.createElement("span", null, showNewCompanyForm ? 'Fechar Cadastro' : 'Nova Empresa Cliente'))),
-        showNewCompanyForm && (react_1.default.createElement("form", { onSubmit: handleCreateCompany, className: "liquid-glass rounded-[28px] p-6 space-y-4 ring-2 ring-indigo-400/40" },
-            react_1.default.createElement("h3", { className: "text-sm font-extrabold text-indigo-700" }, "Cadastrar Nova Empresa / Gr\u00E1fica Cliente"),
-            react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-4 gap-3" },
+                react_1.default.createElement("span", null, showNewCompanyForm && !editingCompanyId ? 'Fechar Formulário' : 'Nova Empresa Cliente'))),
+        showNewCompanyForm && (react_1.default.createElement("form", { ref: formRef, onSubmit: handleCompanySubmit, className: "liquid-glass rounded-[28px] p-6 space-y-4 ring-2 ring-indigo-400/40" },
+            react_1.default.createElement("div", { className: "flex items-center justify-between gap-3" },
+                react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
+                    react_1.default.createElement("h3", { className: "text-sm font-extrabold text-indigo-700" }, editingCompanyId
+                        ? 'Editar Empresa'
+                        : 'Cadastrar Nova Empresa / Gráfica Cliente'),
+                    editingCompanyId && (react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-300/60 font-mono text-[10px] font-bold text-indigo-800" }, editingCompanyId))),
+                react_1.default.createElement("button", { type: "button", onClick: resetCompanyForm, className: "w-8 h-8 rounded-full bg-white/60 hover:bg-slate-200/60 text-slate-500 hover:text-slate-800 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Fechar formul\u00E1rio", "aria-label": "Fechar formul\u00E1rio" },
+                    react_1.default.createElement(lucide_react_1.X, { className: "w-4 h-4" }))),
+            react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3" },
                 react_1.default.createElement("input", { type: "text", required: true, value: newCorpName, onChange: (e) => setNewCorpName(e.target.value), placeholder: "Raz\u00E3o Social / Nome Fantasia *", className: inputClass }),
                 react_1.default.createElement("input", { type: "text", value: newCnpj, onChange: (e) => setNewCnpj(e.target.value), placeholder: "CNPJ (ex: 14.528.910/0001-42)", className: inputClass }),
                 react_1.default.createElement("input", { type: "text", value: newPhone, onChange: (e) => setNewPhone(e.target.value), placeholder: "Telefone / WhatsApp", className: inputClass }),
-                react_1.default.createElement("input", { type: "text", value: newContact, onChange: (e) => setNewContact(e.target.value), placeholder: "Respons\u00E1vel (Compras / PCP)", className: inputClass })),
-            react_1.default.createElement("div", { className: "flex justify-end" },
-                react_1.default.createElement("button", { type: "submit", disabled: isCreatingCompany, className: "px-5 py-2.5 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-white/40 shadow-md inline-flex items-center gap-1.5 transition cursor-pointer" }, isCreatingCompany ? (react_1.default.createElement(react_1.default.Fragment, null,
+                react_1.default.createElement("input", { type: "text", value: newContact, onChange: (e) => setNewContact(e.target.value), placeholder: "Respons\u00E1vel (Compras / PCP)", className: inputClass }),
+                react_1.default.createElement("input", { type: "text", value: newCity, onChange: (e) => setNewCity(e.target.value), placeholder: "Cidade / Endere\u00E7o (ex: Goi\u00E2nia - GO)", className: inputClass })),
+            react_1.default.createElement("div", { className: "flex items-center justify-end gap-2 pt-1" },
+                react_1.default.createElement("button", { type: "button", onClick: resetCompanyForm, className: "liquid-glass-pill px-4 py-2.5 rounded-full text-xs font-bold text-slate-700 hover:text-slate-900 transition cursor-pointer" }, "Cancelar"),
+                react_1.default.createElement("button", { type: "submit", disabled: isSavingCompany, className: "px-5 py-2.5 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-white/40 shadow-md inline-flex items-center gap-1.5 transition cursor-pointer" }, isSavingCompany ? (react_1.default.createElement(react_1.default.Fragment, null,
                     react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin" }),
-                    react_1.default.createElement("span", null, "Salvando..."))) : (react_1.default.createElement("span", null, "Salvar Empresa")))))),
+                    react_1.default.createElement("span", null, "Salvando..."))) : (react_1.default.createElement("span", null, editingCompanyId ? 'Salvar Alterações' : 'Salvar Empresa')))))),
         companies.length === 0 ? (react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-10 border-dashed text-center space-y-2" },
             react_1.default.createElement(lucide_react_1.Building2, { className: "w-8 h-8 text-indigo-600 mx-auto" }),
             react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" }, "Nenhuma empresa cadastrada ainda"),
@@ -5136,12 +5242,20 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
                                 react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 leading-snug" }, comp.corporateName),
                                 react_1.default.createElement("p", { className: "text-xs font-mono text-slate-600 mt-0.5" },
                                     "CNPJ: ",
-                                    comp.cnpj))),
+                                    comp.cnpj),
+                                comp.city && (react_1.default.createElement("p", { className: "text-[11px] text-slate-500 flex items-center gap-1 mt-0.5" },
+                                    react_1.default.createElement(lucide_react_1.MapPin, { className: "w-3 h-3 text-indigo-500 shrink-0" }),
+                                    react_1.default.createElement("span", null, comp.city))))),
                         react_1.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" },
                             react_1.default.createElement("span", { className: "px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-300/60 text-xs font-bold text-indigo-800" },
                                 linked.length,
                                 " ",
                                 linked.length === 1 ? 'faca' : 'facas'),
+                            react_1.default.createElement("button", { type: "button", onClick: (e) => {
+                                    e.stopPropagation();
+                                    openEditCompanyForm(comp);
+                                }, className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar empresa", "aria-label": "Editar empresa" },
+                                react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3.5 h-3.5" })),
                             react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingKey), onClick: (e) => {
                                     e.stopPropagation();
                                     void handleDeleteComp(comp.id);
@@ -5167,11 +5281,17 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
                             " \u2022 WhatsApp: ",
                             react_1.default.createElement("span", { className: "text-slate-800" }, activeCompany.phone),
                             " \u2022 Contato: ",
-                            react_1.default.createElement("span", { className: "text-slate-800" }, activeCompany.contactName))),
+                            react_1.default.createElement("span", { className: "text-slate-800" }, activeCompany.contactName),
+                            activeCompany.city && (react_1.default.createElement(react_1.default.Fragment, null,
+                                ' ',
+                                "\u2022 Cidade: ",
+                                react_1.default.createElement("span", { className: "text-slate-800" }, activeCompany.city))))),
                     react_1.default.createElement("div", { className: "flex items-center gap-2" },
                         react_1.default.createElement("div", { className: "p-3.5 rounded-2xl liquid-glass-subtle text-right" },
                             react_1.default.createElement("span", { className: "text-[10px] font-bold uppercase text-slate-600 block" }, "Volume Total Cadastrado"),
                             react_1.default.createElement("span", { className: "text-xl font-black text-emerald-700 font-mono" }, (0, financeEngine_1.formatBRL)(companyTotalValue))),
+                        react_1.default.createElement("button", { type: "button", onClick: () => openEditCompanyForm(activeCompany), className: "btn-compact w-10 h-10 rounded-2xl liquid-glass-pill text-slate-600 hover:text-indigo-700 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar esta empresa", "aria-label": "Editar empresa" },
+                            react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4" })),
                         react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingKey), onClick: () => void handleDeleteComp(activeCompany.id), className: "btn-compact w-10 h-10 rounded-2xl liquid-glass-pill disabled:opacity-50 text-slate-600 hover:text-rose-700 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir esta empresa", "aria-label": "Excluir empresa" }, deletingKey === `comp:${activeCompany.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))),
                 react_1.default.createElement("form", { onSubmit: handleCreateDieInCompany, className: "p-4 rounded-2xl liquid-glass-subtle space-y-3" },
                     react_1.default.createElement("div", { className: "flex items-center justify-between" },
@@ -10236,6 +10356,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
     const [inscricao, setInscricao] = (0, react_1.useState)('');
     const [fone, setFone] = (0, react_1.useState)('');
     const [endereco, setEndereco] = (0, react_1.useState)('');
+    const [entreguePor, setEntreguePor] = (0, react_1.useState)('');
     const [status, setStatus] = (0, react_1.useState)('emitida');
     const [items, setItems] = (0, react_1.useState)([
         { id: 'IT-1', descricao: '', quantidade: 1, precoUnitario: 0, total: 0 },
@@ -10252,7 +10373,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
         setEmitter(exports.DEFAULT_EMITTER_PROFILE);
         savePedidoEmitterProfile(tenantKey, exports.DEFAULT_EMITTER_PROFILE);
     };
-    const openNewForm = () => {
+    const resetFormState = () => {
         setEditingId(undefined);
         setNumero(nextNoteNumber);
         const today = (0, financeEngine_1.toISODate)();
@@ -10265,6 +10386,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
         setInscricao('');
         setFone('');
         setEndereco('');
+        setEntreguePor('');
         setStatus('emitida');
         setItems([
             {
@@ -10276,6 +10398,14 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
             },
         ]);
         setFormError(null);
+    };
+    const handleCancelForm = () => {
+        resetFormState();
+        onSyncPrintPreview?.(null);
+        setViewMode('list');
+    };
+    const openNewForm = () => {
+        resetFormState();
         setViewMode('form');
     };
     const openEditForm = (note) => {
@@ -10283,13 +10413,17 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
         setNumero(note.numero);
         setDataEntrada(note.data || (0, financeEngine_1.toISODate)());
         setDataSaida(note.dataSaida || '');
-        setSelectedCompanyId(note.empresaId || 'manual');
+        const matchedCompany = note.empresaId
+            ? companies.find((c) => c.dbUuid === note.empresaId || c.id === note.empresaId)
+            : undefined;
+        setSelectedCompanyId(matchedCompany?.id || 'manual');
         setSelectedOrderId(note.osId || '');
         setClienteNome(note.clienteNome);
         setCnpjCpf((0, financeEngine_1.formatCpfCnpjMask)(note.cnpj));
         setInscricao(note.inscricao || '');
         setFone(note.contato || '');
         setEndereco(note.endereco || '');
+        setEntreguePor(note.entreguePor || '');
         setStatus(note.status);
         setItems(note.items.length > 0
             ? note.items.map((it) => ({ ...it }))
@@ -10435,6 +10569,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
         inscricao: inscricao.trim() || undefined,
         contato: fone.trim(),
         endereco: endereco.trim() || undefined,
+        entreguePor: entreguePor.trim() || undefined,
         osId: selectedOrderId || undefined,
         status,
         items: items.filter((it) => it.descricao.trim() !== '' || it.total > 0),
@@ -10452,6 +10587,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
         inscricao,
         fone,
         endereco,
+        entreguePor,
         selectedOrderId,
         status,
         items,
@@ -10492,12 +10628,14 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                 inscricao: inscricao.trim() || undefined,
                 contato: fone.trim(),
                 endereco: endereco.trim() || undefined,
+                entreguePor: entreguePor.trim() || undefined,
                 osId: selectedOrderId || undefined,
                 status,
                 items: normalizedItems,
                 total: computedTotal,
             }, editingId);
             if (saved) {
+                resetFormState();
                 setPreviewNoteId(saved.id);
                 setViewMode('preview');
             }
@@ -10520,6 +10658,18 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
             (n.osId || '').toLowerCase().includes(q));
     }, [notas, globalSearchQuery]);
     const previewNote = notas.find((n) => n.id === previewNoteId) || null;
+    (0, react_1.useEffect)(() => {
+        if (!editingId) {
+            setNumero(nextNoteNumber);
+        }
+    }, [nextNoteNumber, editingId]);
+    (0, react_1.useEffect)(() => {
+        if (viewMode === 'preview' && !previewNote) {
+            setPreviewNoteId(null);
+            onSyncPrintPreview?.(null);
+            setViewMode('list');
+        }
+    }, [viewMode, previewNote, onSyncPrintPreview]);
     (0, react_1.useEffect)(() => {
         if (!onSyncPrintPreview)
             return;
@@ -10624,19 +10774,27 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                             react_1.default.createElement("button", { type: "button", onClick: () => {
                                     setPreviewNoteId(note.id);
                                     setViewMode('preview');
-                                }, className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                                }, className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer" },
                                 react_1.default.createElement(lucide_react_1.Eye, { className: "w-4 h-4 text-indigo-600" }),
                                 react_1.default.createElement("span", null, "Visualizar")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(note), className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                            react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(note), title: "Editar pedido", "aria-label": "Editar pedido", className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer" },
                                 react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4 text-indigo-600" }),
                                 react_1.default.createElement("span", null, "Editar")),
                             react_1.default.createElement("button", { type: "button", onClick: () => {
-                                    onMarkNotePrinted(note.id);
+                                    if (note.status === 'emitida') {
+                                        onMarkNotePrinted(note.id);
+                                    }
                                     onTriggerPrint(note, emitter);
-                                }, className: "min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1.5 cursor-pointer" },
+                                }, className: "min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1.5 cursor-pointer" },
                                 react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4" }),
                                 react_1.default.createElement("span", null, "Imprimir A5")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => onDeleteNote(note.id), "aria-label": "Excluir pedido", className: "min-h-[44px] min-w-[44px] rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 inline-flex items-center justify-center cursor-pointer", title: "Excluir pedido" },
+                            react_1.default.createElement("button", { type: "button", onClick: () => {
+                                    if (previewNoteId === note.id) {
+                                        setPreviewNoteId(null);
+                                        onSyncPrintPreview?.(null);
+                                    }
+                                    onDeleteNote(note.id);
+                                }, "aria-label": "Excluir pedido", className: "min-h-[44px] min-w-[44px] rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 inline-flex items-center justify-center cursor-pointer", title: "Excluir pedido" },
                                 react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" })))));
                 }))),
                 react_1.default.createElement("div", { className: "hidden md:block overflow-x-auto" },
@@ -10683,25 +10841,33 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                                         react_1.default.createElement("button", { type: "button", onClick: () => {
                                                 setPreviewNoteId(note.id);
                                                 setViewMode('preview');
-                                            }, className: "liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1 cursor-pointer" },
+                                            }, className: "liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1 cursor-pointer" },
                                             react_1.default.createElement(lucide_react_1.Eye, { className: "w-3.5 h-3.5 text-indigo-600" }),
                                             react_1.default.createElement("span", null, "Visualizar")),
-                                        react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(note), className: "liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1 cursor-pointer" },
+                                        react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(note), title: "Editar pedido", "aria-label": "Editar pedido", className: "liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1 cursor-pointer" },
                                             react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3.5 h-3.5 text-indigo-600" }),
                                             react_1.default.createElement("span", null, "Editar")),
                                         react_1.default.createElement("button", { type: "button", onClick: () => {
-                                                onMarkNotePrinted(note.id);
+                                                if (note.status === 'emitida') {
+                                                    onMarkNotePrinted(note.id);
+                                                }
                                                 onTriggerPrint(note, emitter);
-                                            }, className: "min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1 cursor-pointer" },
+                                            }, className: "min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1 cursor-pointer" },
                                             react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5" }),
                                             react_1.default.createElement("span", null, "Imprimir A5")),
-                                        react_1.default.createElement("button", { type: "button", onClick: () => onDeleteNote(note.id), className: "btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir pedido", "aria-label": "Excluir pedido" },
+                                        react_1.default.createElement("button", { type: "button", onClick: () => {
+                                                if (previewNoteId === note.id) {
+                                                    setPreviewNoteId(null);
+                                                    onSyncPrintPreview?.(null);
+                                                }
+                                                onDeleteNote(note.id);
+                                            }, className: "btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir pedido", "aria-label": "Excluir pedido" },
                                             react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))));
                         })))))))),
         viewMode === 'form' && (react_1.default.createElement("form", { onSubmit: handleSubmit, className: "space-y-5 min-w-0" },
             react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" },
                 react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
-                    react_1.default.createElement("button", { type: "button", onClick: () => setViewMode('list'), className: "liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0", "aria-label": "Voltar para lista" },
+                    react_1.default.createElement("button", { type: "button", onClick: handleCancelForm, className: "liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0", "aria-label": "Voltar para lista" },
                         react_1.default.createElement(lucide_react_1.ArrowLeft, { className: "w-4 h-4" })),
                     react_1.default.createElement("div", { className: "min-w-0" },
                         react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 frosted-text-depth truncate" }, editingId
@@ -10758,7 +10924,10 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                                 react_1.default.createElement("input", { type: "date", required: true, value: dataEntrada, onChange: (e) => setDataEntrada(e.target.value), className: `${inputClass} font-mono` })),
                             react_1.default.createElement("div", null,
                                 react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Data sa\u00EDda"),
-                                react_1.default.createElement("input", { type: "date", value: dataSaida, onChange: (e) => setDataSaida(e.target.value), className: `${inputClass} font-mono` })))),
+                                react_1.default.createElement("input", { type: "date", value: dataSaida, onChange: (e) => setDataSaida(e.target.value), className: `${inputClass} font-mono` }))),
+                        react_1.default.createElement("div", null,
+                            react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Entregue por"),
+                            react_1.default.createElement("input", { type: "text", value: entreguePor, onChange: (e) => setEntreguePor(e.target.value), placeholder: "Nome de quem entregou / retirou", className: inputClass }))),
                     react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-5 sm:p-6 space-y-4" },
                         react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" },
                             react_1.default.createElement("div", null,
@@ -10812,6 +10981,8 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                                 react_1.default.createElement("span", { className: "text-[11px] font-bold uppercase text-slate-500 block" }, "Total Autom\u00E1tico"),
                                 react_1.default.createElement("span", { className: "text-base font-black text-slate-900 font-mono" }, (0, financeEngine_1.formatBRL)(tableTotal))),
                             react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                                react_1.default.createElement("button", { type: "button", onClick: handleCancelForm, className: "liquid-glass-pill min-h-[44px] px-4 py-2.5 rounded-full text-xs font-bold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1.5 cursor-pointer" },
+                                    react_1.default.createElement("span", null, "Cancelar")),
                                 react_1.default.createElement("button", { type: "button", onClick: () => onTriggerPrint(liveDraftNote, emitter), className: "liquid-glass-pill min-h-[44px] px-4 py-2.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
                                     react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4 text-indigo-600" }),
                                     react_1.default.createElement("span", null, "Imprimir Pr\u00E9via")),
@@ -10820,7 +10991,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                                     react_1.default.createElement("span", null, isSaving
                                         ? 'Salvando...'
                                         : editingId
-                                            ? 'Salvar Pedido'
+                                            ? 'Salvar Alterações'
                                             : 'Emitir Pedido')))))),
                 react_1.default.createElement("div", { className: "xl:col-span-6 space-y-3 min-w-0 xl:sticky xl:top-5" },
                     react_1.default.createElement("div", { className: "liquid-glass rounded-[24px] px-4 py-3 flex items-center justify-between gap-2" },
@@ -10835,6 +11006,8 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
             react_1.default.createElement("div", { className: "liquid-glass rounded-[24px] p-4 flex flex-wrap items-center justify-between gap-3" },
                 react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
                     react_1.default.createElement("button", { type: "button", onClick: () => {
+                            setPreviewNoteId(null);
+                            onSyncPrintPreview?.(null);
                             setViewMode('list');
                         }, className: "liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0", "aria-label": "Voltar" },
                         react_1.default.createElement(lucide_react_1.ArrowLeft, { className: "w-4 h-4" })),
@@ -10843,19 +11016,22 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                             react_1.default.createElement(lucide_react_1.FileText, { className: "w-4 h-4 text-indigo-600 shrink-0" }),
                             react_1.default.createElement("span", null,
                                 "Pedido N\u00BA ",
-                                formatPedidoNumber(previewNote.numero))),
+                                formatPedidoNumber(previewNote.numero)),
+                            react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${NOTE_STATUS_META[previewNote.status].badgeClass}` }, NOTE_STATUS_META[previewNote.status].label)),
                         react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600" },
                             "Formato A5 Retrato (148 \u00D7 210 mm) \u2022 15 linhas \u2022 Total autom\u00E1tico (",
                             (0, financeEngine_1.formatBRL)(previewNote.total),
                             ")"))),
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                    react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(previewNote), className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                    react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(previewNote), title: "Editar pedido", "aria-label": "Editar pedido", className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer" },
                         react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4 text-indigo-600" }),
                         react_1.default.createElement("span", null, "Editar")),
                     react_1.default.createElement("button", { type: "button", onClick: () => {
-                            onMarkNotePrinted(previewNote.id);
+                            if (previewNote.status === 'emitida') {
+                                onMarkNotePrinted(previewNote.id);
+                            }
                             onTriggerPrint(previewNote, emitter);
-                        }, className: "min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md inline-flex items-center gap-1.5 cursor-pointer" },
+                        }, className: "min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md inline-flex items-center justify-center gap-1.5 cursor-pointer" },
                         react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4" }),
                         react_1.default.createElement("span", null, "Imprimir A5")))),
             react_1.default.createElement("div", { className: "space-y-5 pb-4" }, chunkNoteItems(previewNote.items, exports.PEDIDO_A5_ROWS).map((chunk, idx, arr) => (react_1.default.createElement(exports.PedidoA5Sheet, { key: `${previewNote.id}-a5-${idx}`, note: previewNote, itemsChunk: chunk, pageIndex: idx, totalPages: arr.length, emitter: emitter }))))))));
@@ -12356,6 +12532,31 @@ const App = () => {
             return false;
         }
     };
+    const handleUpdateCompany = async (companyId, payload) => {
+        const active = sessionRef.current;
+        if (!active || active.role !== 'admin')
+            return false;
+        const targetEmpresaId = active.empresaId || active.company_id || empresaId;
+        const target = dbRef.current.companies.find((c) => c.id === companyId);
+        if (!target?.dbUuid) {
+            showToast('Empresa não encontrada para atualização.', 'err');
+            return false;
+        }
+        try {
+            const updated = await (0, supabaseDataService_1.dbUpdateCompany)(targetEmpresaId, target.dbUuid, payload);
+            setDb((prev) => ({
+                ...prev,
+                companies: prev.companies.map((c) => (c.id === companyId ? updated : c)),
+            }));
+            scheduleAutoBackup();
+            showToast(`Empresa "${updated.corporateName}" atualizada!`);
+            return true;
+        }
+        catch (err) {
+            showToast(err?.message || 'Erro ao atualizar empresa.', 'err');
+            return false;
+        }
+    };
     const handleDeleteCompany = async (companyId) => {
         const active = sessionRef.current;
         if (!active || active.role !== 'admin')
@@ -13654,7 +13855,10 @@ const App = () => {
         if (!active || active.role === 'cliente')
             return null;
         try {
-            const saved = await (0, supabaseDataService_1.dbSaveNote)(empresaId, active.ownerName, payload, editingId);
+            const matchedComp = payload.empresaId
+                ? dbRef.current.companies.find((c) => c.id === payload.empresaId || c.dbUuid === payload.empresaId)
+                : undefined;
+            const saved = await (0, supabaseDataService_1.dbSaveNote)(empresaId, active.ownerName, payload, editingId, matchedComp?.dbUuid || null);
             setDb((prev) => {
                 const current = prev.notas || [];
                 const nextNotas = editingId
@@ -13678,6 +13882,9 @@ const App = () => {
     const handleMarkNotePrinted = async (id) => {
         const active = sessionRef.current;
         if (!active || active.role === 'cliente')
+            return;
+        const target = (dbRef.current.notas || []).find((n) => n.id === id);
+        if (!target || target.status !== 'emitida')
             return;
         try {
             await (0, supabaseDataService_1.dbUpdateNoteStatus)(empresaId, id, 'impressa');
@@ -13877,7 +14084,7 @@ const App = () => {
                                 setEditingOrder(null);
                                 setIsNewModalOpen(true);
                             }, onSelectCompany: (id) => setSelectedCompanyId(id) })),
-                        session.role === 'admin' && effectiveSection === 'empresas' && (react_1.default.createElement(CompaniesCrmSection_1.CompaniesCrmSection, { companies: filteredCompanies, orders: db.orders, selectedCompanyId: selectedCompanyId, onSelectCompany: setSelectedCompanyId, onAddCompany: handleAddCompany, onDeleteCompany: handleDeleteCompany, onDeleteOrder: handleDeleteOrder, onAddDieForCompany: (comp, desc, val, mod) => handleCreateOrderFull({
+                        session.role === 'admin' && effectiveSection === 'empresas' && (react_1.default.createElement(CompaniesCrmSection_1.CompaniesCrmSection, { companies: filteredCompanies, orders: db.orders, selectedCompanyId: selectedCompanyId, onSelectCompany: setSelectedCompanyId, onAddCompany: handleAddCompany, onUpdateCompany: handleUpdateCompany, onDeleteCompany: handleDeleteCompany, onDeleteOrder: handleDeleteOrder, onAddDieForCompany: (comp, desc, val, mod) => handleCreateOrderFull({
                                 companyId: comp.id,
                                 companyName: comp.corporateName,
                                 companyPhone: comp.phone,

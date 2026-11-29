@@ -62,6 +62,7 @@ import {
   dbSoftDeleteReturn,
   dbSoftDeleteStockItem,
   dbSyncCollaboratorExpense,
+  dbUpdateCompany,
   dbUpdateCompanySettings,
   dbUpdateExpense,
   dbUpdateInvestment,
@@ -610,6 +611,33 @@ export const App: React.FC = () => {
       return true;
     } catch (err: any) {
       showToast(err?.message || 'Erro ao cadastrar empresa.', 'err');
+      return false;
+    }
+  };
+
+  const handleUpdateCompany = async (
+    companyId: string,
+    payload: Omit<Company, 'id'>
+  ): Promise<boolean> => {
+    const active = sessionRef.current;
+    if (!active || active.role !== 'admin') return false;
+    const targetEmpresaId = active.empresaId || active.company_id || empresaId;
+    const target = dbRef.current.companies.find((c) => c.id === companyId);
+    if (!target?.dbUuid) {
+      showToast('Empresa não encontrada para atualização.', 'err');
+      return false;
+    }
+    try {
+      const updated = await dbUpdateCompany(targetEmpresaId, target.dbUuid, payload);
+      setDb((prev) => ({
+        ...prev,
+        companies: prev.companies.map((c) => (c.id === companyId ? updated : c)),
+      }));
+      scheduleAutoBackup();
+      showToast(`Empresa "${updated.corporateName}" atualizada!`);
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Erro ao atualizar empresa.', 'err');
       return false;
     }
   };
@@ -2177,11 +2205,15 @@ export const App: React.FC = () => {
     const active = sessionRef.current;
     if (!active || active.role === 'cliente') return null;
     try {
+      const matchedComp = payload.empresaId
+        ? dbRef.current.companies.find((c) => c.id === payload.empresaId || c.dbUuid === payload.empresaId)
+        : undefined;
       const saved = await dbSaveNote(
         empresaId,
         active.ownerName,
         payload,
-        editingId
+        editingId,
+        matchedComp?.dbUuid || null
       );
       setDb((prev) => {
         const current = prev.notas || [];
@@ -2210,6 +2242,8 @@ export const App: React.FC = () => {
   const handleMarkNotePrinted = async (id: string) => {
     const active = sessionRef.current;
     if (!active || active.role === 'cliente') return;
+    const target = (dbRef.current.notas || []).find((n) => n.id === id);
+    if (!target || target.status !== 'emitida') return;
     try {
       await dbUpdateNoteStatus(empresaId, id, 'impressa');
       setDb((prev) => ({
@@ -2539,6 +2573,7 @@ export const App: React.FC = () => {
                   selectedCompanyId={selectedCompanyId}
                   onSelectCompany={setSelectedCompanyId}
                   onAddCompany={handleAddCompany}
+                  onUpdateCompany={handleUpdateCompany}
                   onDeleteCompany={handleDeleteCompany}
                   onDeleteOrder={handleDeleteOrder}
                   onAddDieForCompany={(comp, desc, val, mod) =>

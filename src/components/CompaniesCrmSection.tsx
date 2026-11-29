@@ -1,14 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Building2,
   Check,
+  Edit3,
   Layers,
   Loader2,
+  MapPin,
   Phone,
   Plus,
   Trash2,
   UserCheck,
   Wrench,
+  X,
 } from 'lucide-react';
 import { Company, DieOrder, PaymentModality } from '../types/order';
 import {
@@ -24,6 +27,10 @@ interface CompaniesCrmSectionProps {
   selectedCompanyId: string | null;
   onSelectCompany: (id: string) => void;
   onAddCompany: (company: Omit<Company, 'id'>) => Promise<boolean> | boolean;
+  onUpdateCompany?: (
+    companyId: string,
+    company: Omit<Company, 'id'>
+  ) => Promise<boolean> | boolean;
   onDeleteCompany: (companyId: string) => Promise<void> | void;
   onDeleteOrder: (orderId: string) => Promise<void> | void;
   onAddDieForCompany: (
@@ -40,6 +47,7 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
   selectedCompanyId,
   onSelectCompany,
   onAddCompany,
+  onUpdateCompany,
   onDeleteCompany,
   onDeleteOrder,
   onAddDieForCompany,
@@ -50,15 +58,19 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
   const [showNewCompanyForm, setShowNewCompanyForm] = useState(
     companies.length === 0
   );
+  const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null);
   const [newCorpName, setNewCorpName] = useState('');
   const [newCnpj, setNewCnpj] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newContact, setNewContact] = useState('');
+  const [newCity, setNewCity] = useState('');
+
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   const [toolDesc, setToolDesc] = useState('');
   const [toolAmount, setToolAmount] = useState('');
   const [toolModality, setToolModality] = useState<PaymentModality>('boleto');
-  const [isCreatingCompany, setIsCreatingCompany] = useState(false);
+  const [isSavingCompany, setIsSavingCompany] = useState(false);
   const [isCreatingDie, setIsCreatingDie] = useState(false);
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
 
@@ -72,26 +84,70 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
     return map;
   }, [orders]);
 
-  const handleCreateCompany = async (e: React.FormEvent) => {
+  const resetCompanyForm = () => {
+    setEditingCompanyId(null);
+    setNewCorpName('');
+    setNewCnpj('');
+    setNewPhone('');
+    setNewContact('');
+    setNewCity('');
+    setShowNewCompanyForm(false);
+  };
+
+  const openNewCompanyForm = () => {
+    setEditingCompanyId(null);
+    setNewCorpName('');
+    setNewCnpj('');
+    setNewPhone('');
+    setNewContact('');
+    setNewCity('');
+    setShowNewCompanyForm((prev) => (editingCompanyId !== null ? true : !prev));
+  };
+
+  const openEditCompanyForm = (comp: Company) => {
+    onSelectCompany(comp.id);
+    setEditingCompanyId(comp.id);
+    setNewCorpName(comp.corporateName || '');
+    setNewCnpj(comp.cnpj || '');
+    setNewPhone(comp.phone || '');
+    setNewContact(comp.contactName || '');
+    setNewCity(comp.city || '');
+    setShowNewCompanyForm(true);
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
+  };
+
+  const handleCompanySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isCreatingCompany || !newCorpName.trim()) return;
-    setIsCreatingCompany(true);
+    if (isSavingCompany || !newCorpName.trim()) return;
+    setIsSavingCompany(true);
     try {
-      const ok = await onAddCompany({
-        corporateName: newCorpName.trim(),
-        cnpj: newCnpj.trim() || '00.000.000/0001-00',
-        phone: newPhone.trim() || '(11) 99999-0000',
-        contactName: newContact.trim() || 'Compras / PCP',
-      });
-      if (ok !== false) {
-        setNewCorpName('');
-        setNewCnpj('');
-        setNewPhone('');
-        setNewContact('');
-        setShowNewCompanyForm(false);
+      if (editingCompanyId && onUpdateCompany) {
+        const ok = await onUpdateCompany(editingCompanyId, {
+          corporateName: newCorpName.trim(),
+          cnpj: newCnpj.trim(),
+          phone: newPhone.trim(),
+          contactName: newContact.trim(),
+          city: newCity.trim() || undefined,
+        });
+        if (ok !== false) {
+          resetCompanyForm();
+        }
+      } else {
+        const ok = await onAddCompany({
+          corporateName: newCorpName.trim(),
+          cnpj: newCnpj.trim() || '00.000.000/0001-00',
+          phone: newPhone.trim() || '(11) 99999-0000',
+          contactName: newContact.trim() || 'Compras / PCP',
+          city: newCity.trim() || undefined,
+        });
+        if (ok !== false) {
+          resetCompanyForm();
+        }
       }
     } finally {
-      setIsCreatingCompany(false);
+      setIsSavingCompany(false);
     }
   };
 
@@ -117,6 +173,9 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
     setDeletingKey(key);
     try {
       await onDeleteCompany(companyId);
+      if (editingCompanyId === companyId) {
+        resetCompanyForm();
+      }
     } finally {
       setDeletingKey(null);
     }
@@ -160,24 +219,46 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
 
         <button
           type="button"
-          onClick={() => setShowNewCompanyForm((prev) => !prev)}
+          onClick={openNewCompanyForm}
           className="liquid-glass-pill inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold text-slate-900 hover:text-indigo-700 transition cursor-pointer"
         >
           <Plus className="w-4 h-4 text-indigo-600" />
-          <span>{showNewCompanyForm ? 'Fechar Cadastro' : 'Nova Empresa Cliente'}</span>
+          <span>{showNewCompanyForm && !editingCompanyId ? 'Fechar Formulário' : 'Nova Empresa Cliente'}</span>
         </button>
       </div>
 
-      {/* Collapsible New Company Liquid Glass Card */}
+      {/* Collapsible New / Edit Company Liquid Glass Card */}
       {showNewCompanyForm && (
         <form
-          onSubmit={handleCreateCompany}
+          ref={formRef}
+          onSubmit={handleCompanySubmit}
           className="liquid-glass rounded-[28px] p-6 space-y-4 ring-2 ring-indigo-400/40"
         >
-          <h3 className="text-sm font-extrabold text-indigo-700">
-            Cadastrar Nova Empresa / Gráfica Cliente
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <h3 className="text-sm font-extrabold text-indigo-700">
+                {editingCompanyId
+                  ? 'Editar Empresa'
+                  : 'Cadastrar Nova Empresa / Gráfica Cliente'}
+              </h3>
+              {editingCompanyId && (
+                <span className="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-300/60 font-mono text-[10px] font-bold text-indigo-800">
+                  {editingCompanyId}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={resetCompanyForm}
+              className="w-8 h-8 rounded-full bg-white/60 hover:bg-slate-200/60 text-slate-500 hover:text-slate-800 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+              title="Fechar formulário"
+              aria-label="Fechar formulário"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <input
               type="text"
               required
@@ -207,20 +288,35 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
               placeholder="Responsável (Compras / PCP)"
               className={inputClass}
             />
+            <input
+              type="text"
+              value={newCity}
+              onChange={(e) => setNewCity(e.target.value)}
+              placeholder="Cidade / Endereço (ex: Goiânia - GO)"
+              className={inputClass}
+            />
           </div>
-          <div className="flex justify-end">
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={resetCompanyForm}
+              className="liquid-glass-pill px-4 py-2.5 rounded-full text-xs font-bold text-slate-700 hover:text-slate-900 transition cursor-pointer"
+            >
+              Cancelar
+            </button>
             <button
               type="submit"
-              disabled={isCreatingCompany}
+              disabled={isSavingCompany}
               className="px-5 py-2.5 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-white/40 shadow-md inline-flex items-center gap-1.5 transition cursor-pointer"
             >
-              {isCreatingCompany ? (
+              {isSavingCompany ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>Salvando...</span>
                 </>
               ) : (
-                <span>Salvar Empresa</span>
+                <span>{editingCompanyId ? 'Salvar Alterações' : 'Salvar Empresa'}</span>
               )}
             </button>
           </div>
@@ -276,6 +372,12 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                         <p className="text-xs font-mono text-slate-600 mt-0.5">
                           CNPJ: {comp.cnpj}
                         </p>
+                        {comp.city && (
+                          <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                            <MapPin className="w-3 h-3 text-indigo-500 shrink-0" />
+                            <span>{comp.city}</span>
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -283,6 +385,18 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                       <span className="px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-300/60 text-xs font-bold text-indigo-800">
                         {linked.length} {linked.length === 1 ? 'faca' : 'facas'}
                       </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditCompanyForm(comp);
+                        }}
+                        className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                        title="Editar empresa"
+                        aria-label="Editar empresa"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         disabled={Boolean(deletingKey)}
@@ -339,6 +453,11 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                     CNPJ: <span className="font-mono text-slate-800">{activeCompany.cnpj}</span> •
                     WhatsApp: <span className="text-slate-800">{activeCompany.phone}</span> •
                     Contato: <span className="text-slate-800">{activeCompany.contactName}</span>
+                    {activeCompany.city && (
+                      <>
+                        {' '}• Cidade: <span className="text-slate-800">{activeCompany.city}</span>
+                      </>
+                    )}
                   </p>
                 </div>
 
@@ -351,6 +470,15 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                       {formatBRL(companyTotalValue)}
                     </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => openEditCompanyForm(activeCompany)}
+                    className="btn-compact w-10 h-10 rounded-2xl liquid-glass-pill text-slate-600 hover:text-indigo-700 flex items-center justify-center transition cursor-pointer shrink-0"
+                    title="Editar esta empresa"
+                    aria-label="Editar empresa"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
                   <button
                     type="button"
                     disabled={Boolean(deletingKey)}
