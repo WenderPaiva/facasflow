@@ -7,6 +7,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { BentoOverviewSection } from './components/BentoOverviewSection';
+import { AuthLoginScreen } from './components/AuthLoginScreen';
 import { CompaniesCrmSection } from './components/CompaniesCrmSection';
 import { DeliveriesLogisticsSection } from './components/DeliveriesLogisticsSection';
 import { FastEntryModal } from './components/FastEntryModal';
@@ -32,6 +33,7 @@ import {
 import {
   getSupabaseClient,
   hasRuntimeSupabaseConfig,
+  isStaticHosting,
 } from './services/supabaseClient';
 import {
   dbBulkSoftDeleteDeliveries,
@@ -139,6 +141,23 @@ const OPERATOR_ALLOWED_SECTIONS: ActiveSection[] = [
   'estoque',
   'notas',
 ];
+
+// GitHub Pages publica o app no subdiretório /facasflow/. Nesse modo estático
+// usamos navegação por hash (#/dashboard) para que nenhum refresh gere 404.
+const GITHUB_PAGES_BASE = '/facasflow/';
+
+function replaceAppUrl(target: 'dashboard' | 'root'): void {
+  if (typeof window === 'undefined') return;
+  if (isStaticHosting()) {
+    window.history.replaceState(
+      {},
+      '',
+      target === 'dashboard' ? `${GITHUB_PAGES_BASE}#/dashboard` : GITHUB_PAGES_BASE
+    );
+    return;
+  }
+  window.history.replaceState({}, '', target === 'dashboard' ? '/dashboard' : '/');
+}
 
 function createEmptyDb(companyId = ''): EnterpriseDatabase {
   return {
@@ -357,6 +376,19 @@ export const App: React.FC = () => {
   useEffect(() => {
     let mounted = true;
 
+    // GitHub Pages: deep links servidos via 404.html voltam para a base /facasflow/
+    if (
+      typeof window !== 'undefined' &&
+      isStaticHosting() &&
+      window.location.pathname !== GITHUB_PAGES_BASE
+    ) {
+      window.history.replaceState(
+        {},
+        '',
+        `${GITHUB_PAGES_BASE}${window.location.hash || ''}`
+      );
+    }
+
     restoreSupabaseSession()
       .then(async (restored) => {
         if (!mounted) return;
@@ -498,7 +530,9 @@ export const App: React.FC = () => {
   }, [session?.empresaId, session?.company_id, session?.role]);
 
   const handleAuthenticated = async (newSession: AuthSession) => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && isStaticHosting()) {
+      replaceAppUrl('dashboard');
+    } else if (typeof window !== 'undefined') {
       const cleanPath = (window.location.pathname || '/')
         .replace(/^\/qualifacas/, '')
         .replace(/\/+$/, '') || '/';
@@ -516,7 +550,7 @@ export const App: React.FC = () => {
         '/configuracoes',
       ]);
       if (cleanPath === '/' || !dashboardPaths.has(cleanPath)) {
-        window.history.replaceState({}, '', '/dashboard');
+        replaceAppUrl('dashboard');
       }
     }
     setSession(newSession);
@@ -571,7 +605,7 @@ export const App: React.FC = () => {
       loading: false,
     });
     if (typeof window !== 'undefined') {
-      window.history.replaceState({}, '', '/');
+      replaceAppUrl('root');
     }
   }, []);
 
@@ -2441,6 +2475,9 @@ export const App: React.FC = () => {
   }
 
   if (!session) {
+    if (isStaticHosting()) {
+      return <AuthLoginScreen onAuthenticated={handleAuthenticated} />;
+    }
     return (
       <div className="min-h-[100dvh] bg-slate-50 text-slate-900 flex items-center justify-center px-6 py-12">
         <main className="text-center max-w-md space-y-2">

@@ -38,8 +38,10 @@ import {
 import {
   clearRuntimeSupabase,
   configureRuntimeSupabase,
+  configureStaticSupabase,
   getSupabaseClient,
   hasRuntimeSupabaseConfig,
+  isStaticHosting,
 } from './supabaseClient';
 
 function toExpensePayment(mod: PaymentModality): ExpensePaymentMethod {
@@ -248,7 +250,118 @@ async function applyRuntimeAuthSession(data: AuthEndpointResponse): Promise<Auth
   return data.session;
 }
 
+// ---------------------------------------------------------------------------
+// Modo estático (GitHub Pages): autenticação 100% client-side via Supabase Auth.
+// Replica as mesmas regras do securityMiddleware (Single-Admin Lock):
+// somente perfil ativo com role 'admin' e is_super_admin = true pode entrar.
+// ---------------------------------------------------------------------------
+async function resolveStaticAdminSession(
+  userId: string,
+  fallbackEmail: string
+): Promise<AuthSession> {
+  const sb = getSupabaseClient();
+  const { data: perfil, error: perfilErr } = await sb
+    .from('perfis')
+    .select('*')
+    .eq('id', userId)
+    .is('deleted_at', null)
+    .eq('ativo', true)
+    .maybeSingle();
+
+  if (perfilErr || !perfil) {
+    throw new Error('Acesso não autorizado.');
+  }
+  if (perfil.role !== 'admin' || perfil.is_super_admin !== true) {
+    throw new Error('Acesso não autorizado.');
+  }
+
+  const [{ data: empresa }, { data: cfg }] = await Promise.all([
+    sb
+      .from('empresas')
+      .select('id, nome')
+      .eq('id', perfil.empresa_id)
+      .is('deleted_at', null)
+      .maybeSingle(),
+    sb
+      .from('configuracoes_empresa')
+      .select('preferencias')
+      .eq('empresa_id', perfil.empresa_id)
+      .maybeSingle(),
+  ]);
+
+  const prefs = (cfg as any)?.preferencias;
+  const brand =
+    prefs && typeof prefs === 'object' && prefs.brand_identity && typeof prefs.brand_identity === 'object'
+      ? prefs.brand_identity
+      : {};
+  const email = String(perfil.email || fallbackEmail || '');
+
+  return {
+    userId: perfil.id,
+    company_id: perfil.empresa_id,
+    empresaId: perfil.empresa_id,
+    companyName: (empresa as any)?.nome || 'Facaria',
+    companyCnpj: typeof brand.cnpj === 'string' ? brand.cnpj : undefined,
+    companyPhone: typeof brand.telefone === 'string' ? brand.telefone : undefined,
+    companyAddress: typeof brand.endereco === 'string' ? brand.endereco : undefined,
+    ownerName: perfil.nome || (email.includes('@') ? email.split('@')[0] : 'Administrador'),
+    email,
+    role: 'admin',
+    isSuperAdmin: true,
+    jobTitle: perfil.cargo || undefined,
+    loggedInAt: new Date().toISOString(),
+  };
+}
+
+async function restoreStaticSession(): Promise<AuthSession | null> {
+  try {
+    configureStaticSupabase();
+    const sb = getSupabaseClient();
+    const { data, error } = await sb.auth.getSession();
+    if (error || !data?.session?.user) return null;
+    try {
+      return await resolveStaticAdminSession(
+        data.session.user.id,
+        data.session.user.email || ''
+      );
+    } catch {
+      await sb.auth.signOut().catch(() => undefined);
+      return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+async function signInStatic(
+  email: string,
+  password: string
+): Promise<{ session?: AuthSession; error?: string }> {
+  try {
+    configureStaticSupabase();
+    const sb = getSupabaseClient();
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error || !data?.user) {
+      return { error: 'E-mail ou senha inválidos. Verifique suas credenciais.' };
+    }
+    try {
+      const session = await resolveStaticAdminSession(data.user.id, data.user.email || email);
+      return { session };
+    } catch {
+      await sb.auth.signOut().catch(() => undefined);
+      return { error: 'E-mail ou senha inválidos. Verifique suas credenciais.' };
+    }
+  } catch (err: any) {
+    return {
+      error: toFriendlySupabaseError(err, 'Falha de conexão com o servidor de autenticação.'),
+    };
+  }
+}
+
 export async function restoreSupabaseSession(): Promise<AuthSession | null> {
+  if (isStaticHosting()) {
+    return restoreStaticSession();
+  }
   try {
     const resp = await fetch('/api/auth/session', {
       method: 'GET',
@@ -281,6 +394,10 @@ export async function signInWithSupabase(
     return { error: 'Preencha seu e-mail e senha para entrar.' };
   }
 
+  if (isStaticHosting()) {
+    return signInStatic(email, password);
+  }
+
   try {
     const resp = await fetch('/api/auth/login', {
       method: 'POST',
@@ -304,13 +421,15 @@ export async function signInWithSupabase(
 }
 
 export async function signOutSupabase(): Promise<void> {
-  try {
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      credentials: 'same-origin',
-    });
-  } catch {
-    // ignore network error during logout
+  if (!isStaticHosting()) {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+    } catch {
+      // ignore network error during logout
+    }
   }
   try {
     if (hasRuntimeSupabaseConfig()) {

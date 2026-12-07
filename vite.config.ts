@@ -23,7 +23,7 @@ function facasFlowSecurityPlugin() {
 }
 
 export default defineConfig({
-  base: '/qualifacas/',
+  base: '/facasflow/',
   plugins: [facasFlowSecurityPlugin(), react()],
   server: {
     port: 4173,

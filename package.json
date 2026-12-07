@@ -3,13 +3,13 @@
   "private": true,
   "version": "1.0.0",
   "description": "FacasFlow OS & Finance Engine - Sistema Industrial de Ordens de Serviço e Gestão Financeira 30/60dd para Facaria de Corte e Vinco (Qualifacas)",
-  "homepage": "https://WenderPaiva.github.io/qualifacas/",
+  "homepage": "https://WenderPaiva.github.io/facasflow/",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "agy-node scripts/build.cjs",
     "predeploy": "npm run build",
-    "deploy": "gh-pages -d dist",
+    "deploy": "gh-pages -d dist -t -r https://github.com/WenderPaiva/facasflow.git",
     "start": "agy-node server.cjs",
     "preview": "vite preview"
   },

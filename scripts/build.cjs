@@ -156,47 +156,29 @@ __require('.', './main');
   const outFile = path.join(DIST_DIR, 'facasflow.bundle.js');
   fs.writeFileSync(outFile, bundleSource, 'utf8');
 
-  // Generate dist/index.html & neutral dist/404.html
+  // Generate dist/index.html + SPA fallback 404.html for GitHub Pages (/facasflow/)
+  // O servidor Node (server.cjs) NÃO usa estes 404.html: ele responde com o
+  // 404 neutro embutido no securityMiddleware, então a camuflagem continua intacta.
+  const PAGES_BASE = '/facasflow/';
   const rootHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const distHtml = rootHtml.replace(
     'src="./dist/facasflow.bundle.js"',
     'src="./facasflow.bundle.js"'
   );
-  const neutral404Html = `<!DOCTYPE html>
-<html lang="pt-BR">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="robots" content="noindex, nofollow" />
-    <title>404 — Not Found</title>
-    <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
-      body {
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        background: #f8fafc;
-        color: #0f172a;
-        padding: 24px;
-      }
-      main { text-align: center; max-width: 420px; }
-      h1 { font-size: 3.25rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1; color: #0f172a; }
-      p { margin-top: 10px; font-size: 0.95rem; color: #64748b; }
-    </style>
-  </head>
-  <body>
-    <main>
-      <h1>404</h1>
-      <p>Not Found</p>
-    </main>
-  </body>
-</html>
-`;
+  // Caminho absoluto no fallback para funcionar em qualquer profundidade de rota
+  const dist404Html = rootHtml.replace(
+    'src="./dist/facasflow.bundle.js"',
+    `src="${PAGES_BASE}facasflow.bundle.js"`
+  );
+  // Fallback na raiz do repositório (GitHub Pages publicando a branch main / root)
+  const root404Html = rootHtml.replace(
+    'src="./dist/facasflow.bundle.js"',
+    `src="${PAGES_BASE}dist/facasflow.bundle.js"`
+  );
 
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), distHtml, 'utf8');
-  fs.writeFileSync(path.join(DIST_DIR, '404.html'), neutral404Html, 'utf8');
+  fs.writeFileSync(path.join(DIST_DIR, '404.html'), dist404Html, 'utf8');
+  fs.writeFileSync(path.join(ROOT, '404.html'), root404Html, 'utf8');
   fs.writeFileSync(path.join(DIST_DIR, '.nojekyll'), '', 'utf8');
 
   // Remove any legacy dist/admin.* artifacts

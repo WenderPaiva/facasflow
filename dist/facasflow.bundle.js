@@ -1186,7 +1186,10 @@ __moduleFactories["./services/supabaseClient"] = Object.assign(
   function(module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.STATIC_SUPABASE_PUBLISHABLE_KEY = exports.STATIC_SUPABASE_URL = void 0;
+exports.isStaticHosting = isStaticHosting;
 exports.configureRuntimeSupabase = configureRuntimeSupabase;
+exports.configureStaticSupabase = configureStaticSupabase;
 exports.clearRuntimeSupabase = clearRuntimeSupabase;
 exports.hasRuntimeSupabaseConfig = hasRuntimeSupabaseConfig;
 exports.getSupabaseClient = getSupabaseClient;
@@ -1203,21 +1206,36 @@ function isDisallowedPrivilegedKey(key) {
         return false;
     }
 }
+exports.STATIC_SUPABASE_URL = 'https://apnityirmkfuuokcpbpm.supabase.co';
+exports.STATIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tZAalUZ5CmjuxULkFHEX-g_PIDuZMmp';
+const STATIC_AUTH_STORAGE_KEY = 'facasflow_sb_auth_static_v1';
+function isStaticHosting() {
+    if (typeof window === 'undefined' || !window.location)
+        return false;
+    const host = String(window.location.hostname || '').toLowerCase();
+    return host.endsWith('.github.io');
+}
 let runtimeConfig = null;
 let cachedClient = null;
 let cachedEndpointSig = '';
-function configureRuntimeSupabase(url, key) {
+function configureRuntimeSupabase(url, key, options = {}) {
     const cleanUrl = String(url || '').trim().replace(/\/+$/, '');
     const cleanKey = String(key || '').trim();
     if (!cleanUrl || !cleanKey || isDisallowedPrivilegedKey(cleanKey)) {
         throw new Error('Configuração Supabase inválida.');
     }
-    const nextSig = `${cleanUrl}|${cleanKey}`;
-    runtimeConfig = { url: cleanUrl, key: cleanKey };
+    const persist = Boolean(options.persistSession);
+    const nextSig = `${cleanUrl}|${cleanKey}|${persist ? 'p' : 'm'}`;
+    runtimeConfig = { url: cleanUrl, key: cleanKey, persist };
     if (cachedEndpointSig !== nextSig) {
         cachedClient = null;
         cachedEndpointSig = '';
     }
+}
+function configureStaticSupabase() {
+    configureRuntimeSupabase(exports.STATIC_SUPABASE_URL, exports.STATIC_SUPABASE_PUBLISHABLE_KEY, {
+        persistSession: true,
+    });
 }
 function clearRuntimeSupabase() {
     runtimeConfig = null;
@@ -1231,16 +1249,23 @@ function getSupabaseClient() {
     if (!runtimeConfig) {
         throw new Error('Sessão Supabase não inicializada.');
     }
-    const { url, key } = runtimeConfig;
-    const sig = `${url}|${key}`;
+    const { url, key, persist } = runtimeConfig;
+    const sig = `${url}|${key}|${persist ? 'p' : 'm'}`;
     if (!cachedClient || cachedEndpointSig !== sig) {
         cachedEndpointSig = sig;
         cachedClient = (0, supabase_js_1.createClient)(url, key, {
-            auth: {
-                persistSession: false,
-                autoRefreshToken: false,
-                detectSessionInUrl: false,
-            },
+            auth: persist
+                ? {
+                    persistSession: true,
+                    autoRefreshToken: true,
+                    detectSessionInUrl: false,
+                    storageKey: STATIC_AUTH_STORAGE_KEY,
+                }
+                : {
+                    persistSession: false,
+                    autoRefreshToken: false,
+                    detectSessionInUrl: false,
+                },
             realtime: {
                 params: { eventsPerSecond: 20 },
             },
@@ -1490,7 +1515,101 @@ async function applyRuntimeAuthSession(data) {
     }
     return data.session;
 }
+async function resolveStaticAdminSession(userId, fallbackEmail) {
+    const sb = (0, supabaseClient_1.getSupabaseClient)();
+    const { data: perfil, error: perfilErr } = await sb
+        .from('perfis')
+        .select('*')
+        .eq('id', userId)
+        .is('deleted_at', null)
+        .eq('ativo', true)
+        .maybeSingle();
+    if (perfilErr || !perfil) {
+        throw new Error('Acesso não autorizado.');
+    }
+    if (perfil.role !== 'admin' || perfil.is_super_admin !== true) {
+        throw new Error('Acesso não autorizado.');
+    }
+    const [{ data: empresa }, { data: cfg }] = await Promise.all([
+        sb
+            .from('empresas')
+            .select('id, nome')
+            .eq('id', perfil.empresa_id)
+            .is('deleted_at', null)
+            .maybeSingle(),
+        sb
+            .from('configuracoes_empresa')
+            .select('preferencias')
+            .eq('empresa_id', perfil.empresa_id)
+            .maybeSingle(),
+    ]);
+    const prefs = cfg?.preferencias;
+    const brand = prefs && typeof prefs === 'object' && prefs.brand_identity && typeof prefs.brand_identity === 'object'
+        ? prefs.brand_identity
+        : {};
+    const email = String(perfil.email || fallbackEmail || '');
+    return {
+        userId: perfil.id,
+        company_id: perfil.empresa_id,
+        empresaId: perfil.empresa_id,
+        companyName: empresa?.nome || 'Facaria',
+        companyCnpj: typeof brand.cnpj === 'string' ? brand.cnpj : undefined,
+        companyPhone: typeof brand.telefone === 'string' ? brand.telefone : undefined,
+        companyAddress: typeof brand.endereco === 'string' ? brand.endereco : undefined,
+        ownerName: perfil.nome || (email.includes('@') ? email.split('@')[0] : 'Administrador'),
+        email,
+        role: 'admin',
+        isSuperAdmin: true,
+        jobTitle: perfil.cargo || undefined,
+        loggedInAt: new Date().toISOString(),
+    };
+}
+async function restoreStaticSession() {
+    try {
+        (0, supabaseClient_1.configureStaticSupabase)();
+        const sb = (0, supabaseClient_1.getSupabaseClient)();
+        const { data, error } = await sb.auth.getSession();
+        if (error || !data?.session?.user)
+            return null;
+        try {
+            return await resolveStaticAdminSession(data.session.user.id, data.session.user.email || '');
+        }
+        catch {
+            await sb.auth.signOut().catch(() => undefined);
+            return null;
+        }
+    }
+    catch {
+        return null;
+    }
+}
+async function signInStatic(email, password) {
+    try {
+        (0, supabaseClient_1.configureStaticSupabase)();
+        const sb = (0, supabaseClient_1.getSupabaseClient)();
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error || !data?.user) {
+            return { error: 'E-mail ou senha inválidos. Verifique suas credenciais.' };
+        }
+        try {
+            const session = await resolveStaticAdminSession(data.user.id, data.user.email || email);
+            return { session };
+        }
+        catch {
+            await sb.auth.signOut().catch(() => undefined);
+            return { error: 'E-mail ou senha inválidos. Verifique suas credenciais.' };
+        }
+    }
+    catch (err) {
+        return {
+            error: toFriendlySupabaseError(err, 'Falha de conexão com o servidor de autenticação.'),
+        };
+    }
+}
 async function restoreSupabaseSession() {
+    if ((0, supabaseClient_1.isStaticHosting)()) {
+        return restoreStaticSession();
+    }
     try {
         const resp = await fetch('/api/auth/session', {
             method: 'GET',
@@ -1519,6 +1638,9 @@ async function signInWithSupabase(emailInput, passwordInput) {
     if (!email || !password) {
         return { error: 'Preencha seu e-mail e senha para entrar.' };
     }
+    if ((0, supabaseClient_1.isStaticHosting)()) {
+        return signInStatic(email, password);
+    }
     try {
         const resp = await fetch('/api/auth/login', {
             method: 'POST',
@@ -1542,13 +1664,15 @@ async function signInWithSupabase(emailInput, passwordInput) {
     }
 }
 async function signOutSupabase() {
-    try {
-        await fetch('/api/auth/logout', {
-            method: 'POST',
-            credentials: 'same-origin',
-        });
-    }
-    catch {
+    if (!(0, supabaseClient_1.isStaticHosting)()) {
+        try {
+            await fetch('/api/auth/logout', {
+                method: 'POST',
+                credentials: 'same-origin',
+            });
+        }
+        catch {
+        }
     }
     try {
         if ((0, supabaseClient_1.hasRuntimeSupabaseConfig)()) {
@@ -13071,6 +13195,7 @@ exports.App = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const BentoOverviewSection_1 = require("./components/BentoOverviewSection");
+const AuthLoginScreen_1 = require("./components/AuthLoginScreen");
 const CompaniesCrmSection_1 = require("./components/CompaniesCrmSection");
 const DeliveriesLogisticsSection_1 = require("./components/DeliveriesLogisticsSection");
 const FastEntryModal_1 = require("./components/FastEntryModal");
@@ -13094,6 +13219,16 @@ const OPERATOR_ALLOWED_SECTIONS = [
     'estoque',
     'notas',
 ];
+const GITHUB_PAGES_BASE = '/facasflow/';
+function replaceAppUrl(target) {
+    if (typeof window === 'undefined')
+        return;
+    if ((0, supabaseClient_1.isStaticHosting)()) {
+        window.history.replaceState({}, '', target === 'dashboard' ? `${GITHUB_PAGES_BASE}#/dashboard` : GITHUB_PAGES_BASE);
+        return;
+    }
+    window.history.replaceState({}, '', target === 'dashboard' ? '/dashboard' : '/');
+}
 function createEmptyDb(companyId = '') {
     return {
         version: 6,
@@ -13264,6 +13399,11 @@ const App = () => {
     }, [settingsState.settings.backup_automatico, refreshSettingsAndBackups]);
     (0, react_1.useEffect)(() => {
         let mounted = true;
+        if (typeof window !== 'undefined' &&
+            (0, supabaseClient_1.isStaticHosting)() &&
+            window.location.pathname !== GITHUB_PAGES_BASE) {
+            window.history.replaceState({}, '', `${GITHUB_PAGES_BASE}${window.location.hash || ''}`);
+        }
         (0, supabaseDataService_1.restoreSupabaseSession)()
             .then(async (restored) => {
             if (!mounted)
@@ -13391,7 +13531,10 @@ const App = () => {
         };
     }, [session?.empresaId, session?.company_id, session?.role]);
     const handleAuthenticated = async (newSession) => {
-        if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined' && (0, supabaseClient_1.isStaticHosting)()) {
+            replaceAppUrl('dashboard');
+        }
+        else if (typeof window !== 'undefined') {
             const cleanPath = (window.location.pathname || '/')
                 .replace(/^\/qualifacas/, '')
                 .replace(/\/+$/, '') || '/';
@@ -13409,7 +13552,7 @@ const App = () => {
                 '/configuracoes',
             ]);
             if (cleanPath === '/' || !dashboardPaths.has(cleanPath)) {
-                window.history.replaceState({}, '', '/dashboard');
+                replaceAppUrl('dashboard');
             }
         }
         setSession(newSession);
@@ -13461,7 +13604,7 @@ const App = () => {
             loading: false,
         });
         if (typeof window !== 'undefined') {
-            window.history.replaceState({}, '', '/');
+            replaceAppUrl('root');
         }
     }, []);
     const handleSelectSection = (0, react_1.useCallback)((target) => {
@@ -14986,6 +15129,9 @@ const App = () => {
                 react_1.default.createElement("p", { className: "text-sm font-bold text-slate-900" }, "Verificando sess\u00E3o..."))));
     }
     if (!session) {
+        if ((0, supabaseClient_1.isStaticHosting)()) {
+            return react_1.default.createElement(AuthLoginScreen_1.AuthLoginScreen, { onAuthenticated: handleAuthenticated });
+        }
         return (react_1.default.createElement("div", { className: "min-h-[100dvh] bg-slate-50 text-slate-900 flex items-center justify-center px-6 py-12" },
             react_1.default.createElement("main", { className: "text-center max-w-md space-y-2" },
                 react_1.default.createElement("h1", { className: "text-5xl font-extrabold tracking-tight text-slate-900" }, "404"),
