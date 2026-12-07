@@ -44,37 +44,6 @@ function normalizeAccount(acc: TenantAccount): TenantAccount {
 }
 
 /**
- * Check URL for employee invite sync token (?emp_sync=...) so mobile devices can import employee credentials & RBAC role
- */
-export function checkAndImportInviteFromUrl(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const encoded = params.get('emp_sync');
-    if (!encoded) return;
-
-    const jsonStr = decodeURIComponent(escape(window.atob(encoded)));
-    const imported = JSON.parse(jsonStr) as TenantAccount;
-    if (imported && imported.email && imported.company_id && imported.role) {
-      const accounts = getTenantAccounts();
-      const cleanEmail = imported.email.trim().toLowerCase();
-      const filtered = accounts.filter(
-        (a) => a.email.trim().toLowerCase() !== cleanEmail
-      );
-      const updated = [...filtered, normalizeAccount(imported)];
-      window.localStorage.setItem(TENANTS_REGISTRY_KEY, JSON.stringify(updated));
-
-      // Clean URL parameter without reloading
-      const url = new URL(window.location.href);
-      url.searchParams.delete('emp_sync');
-      window.history.replaceState({}, '', url.toString());
-    }
-  } catch {
-    // ignore invalid token
-  }
-}
-
-/**
  * Load all registered SaaS tenant & employee accounts
  */
 export function getTenantAccounts(): TenantAccount[] {
@@ -237,7 +206,6 @@ export function deleteEmployeeFromCompany(
  */
 export function getActiveSession(): AuthSession | null {
   try {
-    checkAndImportInviteFromUrl();
     const raw = window.localStorage.getItem(ACTIVE_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthSession;

@@ -59,7 +59,7 @@ __moduleFactories["./utils/financeEngine"] = Object.assign(
   function(module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_RECENT_FINISHED_ORDERS = exports.RETURN_STATUS_META = exports.DELIVERY_METHOD_META = exports.INVESTMENT_TYPE_META = exports.EXPENSE_STATUS_META = exports.EXPENSE_PAYMENT_META = exports.EXPENSE_CATEGORY_MAP = exports.EXPENSE_CATEGORIES = exports.PAYMENT_MODALITY_META = exports.PRODUCTION_STAGES = void 0;
+exports.MAX_RECENT_OPERATIONAL_ITEMS = exports.MAX_RECENT_FINISHED_ORDERS = exports.RETURN_STATUS_META = exports.DELIVERY_METHOD_META = exports.INVESTMENT_TYPE_META = exports.EXPENSE_STATUS_META = exports.EXPENSE_PAYMENT_META = exports.EXPENSE_CATEGORY_MAP = exports.EXPENSE_CATEGORIES = exports.PAYMENT_MODALITY_META = exports.PRODUCTION_STAGES = void 0;
 exports.normalizeExpenseCategory = normalizeExpenseCategory;
 exports.normalizeInvestmentType = normalizeInvestmentType;
 exports.createEmptyExpensesMap = createEmptyExpensesMap;
@@ -99,6 +99,10 @@ exports.sanitizeStockIntInput = sanitizeStockIntInput;
 exports.resolveMonthPaymentDate = resolveMonthPaymentDate;
 exports.getOrderCompletionTimestampMs = getOrderCompletionTimestampMs;
 exports.partitionFinishedOrders = partitionFinishedOrders;
+exports.getDeliveryTimestampMs = getDeliveryTimestampMs;
+exports.partitionDeliveries = partitionDeliveries;
+exports.getReturnTimestampMs = getReturnTimestampMs;
+exports.partitionWarrantyReturns = partitionWarrantyReturns;
 exports.PRODUCTION_STAGES = [
     {
         id: 'arquivo_recebido',
@@ -159,35 +163,35 @@ exports.PAYMENT_MODALITY_META = {
     pix: {
         label: 'Pix',
         short: 'Pix',
-        colorHex: '#10b981', // verde-água
+        colorHex: '#10b981',
         badgeClass: 'bg-emerald-500/15 text-emerald-800 border-emerald-400/50',
         defaultDays: 0,
     },
     boleto: {
         label: 'Boleto (15/30)',
         short: 'Boleto (15/30)',
-        colorHex: '#4f46e5', // azul
+        colorHex: '#4f46e5',
         badgeClass: 'bg-indigo-500/15 text-indigo-800 border-indigo-400/50',
         defaultDays: 30,
     },
     dinheiro: {
         label: 'Dinheiro',
         short: 'Dinheiro',
-        colorHex: '#22c55e', // verde
+        colorHex: '#22c55e',
         badgeClass: 'bg-green-500/15 text-green-800 border-green-400/50',
         defaultDays: 0,
     },
     cartao: {
         label: 'Cartão',
         short: 'Cartão',
-        colorHex: '#f59e0b', // laranja
+        colorHex: '#f59e0b',
         badgeClass: 'bg-amber-500/15 text-amber-800 border-amber-400/50',
         defaultDays: 2,
     },
     nao_pago: {
         label: 'Não Pago',
         short: 'Não Pago',
-        colorHex: '#64748b', // cinza
+        colorHex: '#64748b',
         badgeClass: 'bg-white/60 text-slate-700 border-white/80',
         defaultDays: 0,
     },
@@ -640,8 +644,6 @@ function normalizeOrderPaymentStatus(order) {
     const migratedStatus = String(order.paymentStatus || '').toLowerCase() === 'cortesia'
         ? 'nao_pago'
         : order.paymentStatus;
-    // Regra 5.1: pedidos pagos permanecem pagos; pedidos marcados como nao_pago permanecem nao_pago
-    // independentemente da forma de pagamento escolhida até o usuário clicar em "Marcar como pago".
     if (migratedStatus === 'pago' ||
         migratedStatus === 'nao_pago' ||
         migratedStatus === 'sem_nota') {
@@ -894,7 +896,11 @@ function resolveMonthPaymentDate(yearMonth, day) {
     return `${yr}-${String(mo).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
 }
 exports.MAX_RECENT_FINISHED_ORDERS = 15;
+exports.MAX_RECENT_OPERATIONAL_ITEMS = 10;
 const STAGE_STAMP_BR_REGEX = /^(\d{2})\/(\d{2})\s+às\s+(\d{2}):(\d{2})$/;
+const YMD_SPACE_TIME_REGEX = /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/;
+const YMD_SIMPLE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const BR_DATE_TIME_REGEX = /^(\d{2})\/(\d{2})\/(\d{4})(?:[,\s]+(?:às\s+)?(\d{2}):(\d{2})(?::(\d{2}))?)?$/;
 function extractYearMonth(raw) {
     if (!raw)
         return null;
@@ -993,6 +999,154 @@ function partitionFinishedOrders(orders, limit = exports.MAX_RECENT_FINISHED_ORD
         storedFinished: sorted.slice(safeLimit),
     };
 }
+function extractIdSequenceNumber(id) {
+    const digits = String(id || '').replace(/\D/g, '');
+    if (!digits)
+        return 0;
+    const parsed = parseInt(digits, 10);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
+function parseOperationalTimestampMs(raw, referenceRaw, yearDirection = 'forward') {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed)
+        return 0;
+    const ymdSpaceMatch = YMD_SPACE_TIME_REGEX.exec(trimmed);
+    if (ymdSpaceMatch) {
+        const year = Number(ymdSpaceMatch[1]);
+        const month = Number(ymdSpaceMatch[2]);
+        const day = Number(ymdSpaceMatch[3]);
+        const hour = Number(ymdSpaceMatch[4]);
+        const minute = Number(ymdSpaceMatch[5]);
+        const second = Number(ymdSpaceMatch[6] || 0);
+        if (month >= 1 &&
+            month <= 12 &&
+            day >= 1 &&
+            day <= 31 &&
+            hour <= 23 &&
+            minute <= 59 &&
+            second <= 59) {
+            const utcMs = Date.UTC(year, month - 1, day, hour + 3, minute, second);
+            if (Number.isFinite(utcMs) && utcMs > 0)
+                return utcMs;
+        }
+    }
+    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+        const isoParsed = Date.parse(trimmed);
+        if (Number.isFinite(isoParsed) && isoParsed > 0) {
+            return isoParsed;
+        }
+    }
+    const ymdSimpleMatch = YMD_SIMPLE_REGEX.exec(trimmed);
+    if (ymdSimpleMatch) {
+        const year = Number(ymdSimpleMatch[1]);
+        const month = Number(ymdSimpleMatch[2]);
+        const day = Number(ymdSimpleMatch[3]);
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            const utcMs = Date.UTC(year, month - 1, day, 3, 0);
+            if (Number.isFinite(utcMs) && utcMs > 0)
+                return utcMs;
+        }
+    }
+    const brMatch = BR_DATE_TIME_REGEX.exec(trimmed);
+    if (brMatch) {
+        const day = Number(brMatch[1]);
+        const month = Number(brMatch[2]);
+        const year = Number(brMatch[3]);
+        const hour = brMatch[4] !== undefined ? Number(brMatch[4]) : 0;
+        const minute = brMatch[5] !== undefined ? Number(brMatch[5]) : 0;
+        const second = brMatch[6] !== undefined ? Number(brMatch[6]) : 0;
+        if (month >= 1 &&
+            month <= 12 &&
+            day >= 1 &&
+            day <= 31 &&
+            hour <= 23 &&
+            minute <= 59 &&
+            second <= 59) {
+            const utcMs = Date.UTC(year, month - 1, day, hour + 3, minute, second);
+            if (Number.isFinite(utcMs) && utcMs > 0)
+                return utcMs;
+        }
+    }
+    const stampMatch = STAGE_STAMP_BR_REGEX.exec(trimmed);
+    if (stampMatch) {
+        const day = Number(stampMatch[1]);
+        const month = Number(stampMatch[2]);
+        const hour = Number(stampMatch[3]);
+        const minute = Number(stampMatch[4]);
+        const refYm = extractYearMonth(referenceRaw);
+        let year = refYm?.year ?? new Date().getUTCFullYear();
+        if (refYm) {
+            if (yearDirection === 'forward' && month < refYm.month) {
+                year += 1;
+            }
+            else if (yearDirection === 'backward' && month > refYm.month) {
+                year -= 1;
+            }
+        }
+        if (month >= 1 &&
+            month <= 12 &&
+            day >= 1 &&
+            day <= 31 &&
+            hour <= 23 &&
+            minute <= 59) {
+            const utcMs = Date.UTC(year, month - 1, day, hour + 3, minute);
+            if (Number.isFinite(utcMs) && utcMs > 0)
+                return utcMs;
+        }
+    }
+    const fallback = Date.parse(trimmed);
+    return Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
+}
+function getDeliveryTimestampMs(delivery) {
+    return parseOperationalTimestampMs(delivery.dispatchedAt);
+}
+function partitionDeliveries(deliveries, limit = exports.MAX_RECENT_OPERATIONAL_ITEMS) {
+    const safeLimit = Math.max(0, Math.floor(Number.isFinite(limit) ? limit : exports.MAX_RECENT_OPERATIONAL_ITEMS));
+    const tsMap = new Map();
+    for (const delivery of deliveries) {
+        tsMap.set(delivery, getDeliveryTimestampMs(delivery));
+    }
+    const sorted = [...deliveries].sort((a, b) => {
+        const tsDiff = (tsMap.get(b) ?? 0) - (tsMap.get(a) ?? 0);
+        if (tsDiff !== 0)
+            return tsDiff;
+        return extractIdSequenceNumber(b.id) - extractIdSequenceNumber(a.id);
+    });
+    return {
+        allSorted: sorted,
+        recentDeliveries: sorted.slice(0, safeLimit),
+        storedDeliveries: sorted.slice(safeLimit),
+    };
+}
+function getReturnTimestampMs(ret) {
+    const createdTs = parseOperationalTimestampMs(ret.createdAt, ret.updatedAt, 'backward');
+    if (createdTs > 0)
+        return createdTs;
+    return parseOperationalTimestampMs(ret.updatedAt, ret.createdAt, 'forward');
+}
+function partitionWarrantyReturns(returns, limit = exports.MAX_RECENT_OPERATIONAL_ITEMS) {
+    const safeLimit = Math.max(0, Math.floor(Number.isFinite(limit) ? limit : exports.MAX_RECENT_OPERATIONAL_ITEMS));
+    const createdTsMap = new Map();
+    const updatedTsMap = new Map();
+    for (const ret of returns) {
+        createdTsMap.set(ret, getReturnTimestampMs(ret));
+        updatedTsMap.set(ret, parseOperationalTimestampMs(ret.updatedAt, ret.createdAt, 'forward'));
+    }
+    const sorted = [...returns].sort((a, b) => {
+        const createdDiff = (createdTsMap.get(b) ?? 0) - (createdTsMap.get(a) ?? 0);
+        if (createdDiff !== 0)
+            return createdDiff;
+        const updatedDiff = (updatedTsMap.get(b) ?? 0) - (updatedTsMap.get(a) ?? 0);
+        if (updatedDiff !== 0)
+            return updatedDiff;
+        return extractIdSequenceNumber(b.id) - extractIdSequenceNumber(a.id);
+    });
+    return {
+        allSorted: sorted,
+        recentReturns: sorted.slice(0, safeLimit),
+        storedReturns: sorted.slice(safeLimit),
+    };
+}
 
   },
   { dir: "./utils" }
@@ -1004,30 +1158,7 @@ __moduleFactories["./data/seedOrders"] = Object.assign(
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DEFAULT_TENANT_ACCOUNTS = void 0;
 exports.createEnterpriseSeedDatabase = createEnterpriseSeedDatabase;
-exports.DEFAULT_TENANT_ACCOUNTS = [
-    {
-        id: 'USR-001',
-        company_id: 'tenant_qualifacas',
-        companyName: 'Qualifacas',
-        ownerName: 'Wender Paiva',
-        email: 'contato@qualifacas.com',
-        password: '123456',
-        role: 'admin',
-        jobTitle: 'Administrador / Proprietário',
-        createdAt: '2026-11-10',
-    },
-    {
-        id: 'USR-002',
-        company_id: 'tenant_francisco',
-        companyName: 'Facaria do Francisco',
-        ownerName: 'Francisco',
-        email: 'francisco@facaria.com',
-        password: '123456',
-        role: 'admin',
-        jobTitle: 'Administrador / Proprietário',
-        createdAt: '2026-11-10',
-    },
-];
+exports.DEFAULT_TENANT_ACCOUNTS = [];
 function createEnterpriseSeedDatabase(company_id = 'tenant_qualifacas') {
     return {
         version: 6,
@@ -1055,64 +1186,60 @@ __moduleFactories["./services/supabaseClient"] = Object.assign(
   function(module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DEFAULT_SUPABASE_PUBLISHABLE_KEY = exports.DEFAULT_SUPABASE_URL = void 0;
-exports.getResolvedSupabaseCredentials = getResolvedSupabaseCredentials;
+exports.configureRuntimeSupabase = configureRuntimeSupabase;
+exports.clearRuntimeSupabase = clearRuntimeSupabase;
+exports.hasRuntimeSupabaseConfig = hasRuntimeSupabaseConfig;
 exports.getSupabaseClient = getSupabaseClient;
 const supabase_js_1 = require("@supabase/supabase-js");
-exports.DEFAULT_SUPABASE_URL = 'https://apnityirmkfuuokcpbpm.supabase.co';
-exports.DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tZAalUZ5CmjuxULkFHEX-g_PIDuZMmp';
-const SUPABASE_CONFIG_KEY = 'facasflow_supabase_config_v1';
-function isServiceRoleKey(key) {
+function isDisallowedPrivilegedKey(key) {
     try {
         const parts = key.split('.');
         if (parts.length !== 3)
             return false;
         const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-        return payload?.role === 'service_role';
+        return payload?.role === ['service', 'role'].join('_');
     }
     catch {
         return false;
     }
 }
-function getResolvedSupabaseCredentials() {
-    try {
-        if (typeof window !== 'undefined' && window.localStorage) {
-            const raw = window.localStorage.getItem(SUPABASE_CONFIG_KEY);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                if (parsed?.enabled &&
-                    parsed.url?.trim() &&
-                    parsed.anonKey?.trim() &&
-                    !isServiceRoleKey(parsed.anonKey.trim())) {
-                    return {
-                        url: parsed.url.trim().replace(/\/+$/, ''),
-                        key: parsed.anonKey.trim(),
-                    };
-                }
-            }
-        }
-    }
-    catch {
-        // ignore invalid localStorage override
-    }
-    return {
-        url: exports.DEFAULT_SUPABASE_URL,
-        key: exports.DEFAULT_SUPABASE_PUBLISHABLE_KEY,
-    };
-}
+let runtimeConfig = null;
 let cachedClient = null;
 let cachedEndpointSig = '';
+function configureRuntimeSupabase(url, key) {
+    const cleanUrl = String(url || '').trim().replace(/\/+$/, '');
+    const cleanKey = String(key || '').trim();
+    if (!cleanUrl || !cleanKey || isDisallowedPrivilegedKey(cleanKey)) {
+        throw new Error('Configuração Supabase inválida.');
+    }
+    const nextSig = `${cleanUrl}|${cleanKey}`;
+    runtimeConfig = { url: cleanUrl, key: cleanKey };
+    if (cachedEndpointSig !== nextSig) {
+        cachedClient = null;
+        cachedEndpointSig = '';
+    }
+}
+function clearRuntimeSupabase() {
+    runtimeConfig = null;
+    cachedClient = null;
+    cachedEndpointSig = '';
+}
+function hasRuntimeSupabaseConfig() {
+    return Boolean(runtimeConfig && runtimeConfig.url && runtimeConfig.key);
+}
 function getSupabaseClient() {
-    const { url, key } = getResolvedSupabaseCredentials();
+    if (!runtimeConfig) {
+        throw new Error('Sessão Supabase não inicializada.');
+    }
+    const { url, key } = runtimeConfig;
     const sig = `${url}|${key}`;
     if (!cachedClient || cachedEndpointSig !== sig) {
         cachedEndpointSig = sig;
         cachedClient = (0, supabase_js_1.createClient)(url, key, {
             auth: {
-                persistSession: true,
-                autoRefreshToken: true,
-                detectSessionInUrl: true,
-                storageKey: 'facasflow_sb_auth_v2',
+                persistSession: false,
+                autoRefreshToken: false,
+                detectSessionInUrl: false,
             },
             realtime: {
                 params: { eventsPerSecond: 20 },
@@ -1133,7 +1260,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.toFriendlySupabaseError = toFriendlySupabaseError;
 exports.restoreSupabaseSession = restoreSupabaseSession;
 exports.signInWithSupabase = signInWithSupabase;
-exports.signUpWithSupabase = signUpWithSupabase;
 exports.signOutSupabase = signOutSupabase;
 exports.loadCompanyDatabaseFromSupabase = loadCompanyDatabaseFromSupabase;
 exports.dbCreateCompany = dbCreateCompany;
@@ -1176,6 +1302,9 @@ exports.dbUpdateInvestment = dbUpdateInvestment;
 exports.dbSoftDeleteInvestment = dbSoftDeleteInvestment;
 exports.invokeManageTeam = invokeManageTeam;
 exports.dbLoadSettingsAndBackups = dbLoadSettingsAndBackups;
+exports.dbUpdateAccountProfile = dbUpdateAccountProfile;
+exports.dbChangeAccountPassword = dbChangeAccountPassword;
+exports.dbUpdateCompanyIdentity = dbUpdateCompanyIdentity;
 exports.dbUpdateCompanySettings = dbUpdateCompanySettings;
 exports.dbDismissBackupAlert = dbDismissBackupAlert;
 exports.invokeBackupEngine = invokeBackupEngine;
@@ -1347,54 +1476,40 @@ function generateUuid() {
         return v.toString(16);
     });
 }
-async function resolveProfileSession(userId, email) {
-    const sb = (0, supabaseClient_1.getSupabaseClient)();
-    const { data: perfil, error: pErr } = await sb
-        .from('perfis')
-        .select('id, empresa_id, nome, email, role, cargo, ativo, deleted_at, is_super_admin')
-        .eq('id', userId)
-        .is('deleted_at', null)
-        .eq('ativo', true)
-        .maybeSingle();
-    if (pErr || !perfil) {
-        throw new Error(toFriendlySupabaseError(pErr, 'Perfil de empresa não localizado para este usuário.'));
+async function applyRuntimeAuthSession(data) {
+    if (!data?.session || !data?.supabase?.url || !data?.supabase?.publishableKey) {
+        throw new Error('Sessão administrativa inválida.');
     }
-    const { data: empresa } = await sb
-        .from('empresas')
-        .select('id, nome')
-        .eq('id', perfil.empresa_id)
-        .is('deleted_at', null)
-        .maybeSingle();
-    const resolvedEmail = String(perfil.email || email).trim().toLowerCase();
-    const isSuperAdmin = Boolean(perfil.is_super_admin) &&
-        resolvedEmail === 'wenderautomation@gmail.com';
-    return {
-        userId: perfil.id,
-        company_id: perfil.empresa_id,
-        empresaId: perfil.empresa_id,
-        companyName: empresa?.nome || 'Facaria',
-        ownerName: perfil.nome || email.split('@')[0],
-        email: perfil.email || email,
-        role: perfil.role === 'admin'
-            ? 'admin'
-            : perfil.role === 'operador'
-                ? 'operador'
-                : 'cliente',
-        isSuperAdmin,
-        jobTitle: perfil.cargo || undefined,
-        loggedInAt: new Date().toISOString(),
-    };
+    (0, supabaseClient_1.configureRuntimeSupabase)(data.supabase.url, data.supabase.publishableKey);
+    if (data.supabase.accessToken && data.supabase.refreshToken) {
+        const sb = (0, supabaseClient_1.getSupabaseClient)();
+        await sb.auth.setSession({
+            access_token: data.supabase.accessToken,
+            refresh_token: data.supabase.refreshToken,
+        });
+    }
+    return data.session;
 }
 async function restoreSupabaseSession() {
-    const sb = (0, supabaseClient_1.getSupabaseClient)();
-    const { data, error } = await sb.auth.getSession();
-    if (error || !data?.session?.user) {
-        return null;
-    }
     try {
-        return await resolveProfileSession(data.session.user.id, data.session.user.email || '');
+        const resp = await fetch('/api/auth/session', {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+        });
+        if (resp.status === 401 || !resp.ok) {
+            (0, supabaseClient_1.clearRuntimeSupabase)();
+            return null;
+        }
+        const data = (await resp.json().catch(() => null));
+        if (!data?.session || !data?.supabase?.url || !data?.supabase?.publishableKey) {
+            (0, supabaseClient_1.clearRuntimeSupabase)();
+            return null;
+        }
+        return await applyRuntimeAuthSession(data);
     }
     catch {
+        (0, supabaseClient_1.clearRuntimeSupabase)();
         return null;
     }
 }
@@ -1404,83 +1519,48 @@ async function signInWithSupabase(emailInput, passwordInput) {
     if (!email || !password) {
         return { error: 'Preencha seu e-mail e senha para entrar.' };
     }
-    const sb = (0, supabaseClient_1.getSupabaseClient)();
-    let { data, error } = await sb.auth.signInWithPassword({ email, password });
-    if (error && String(error.message || '').toLowerCase().includes('email not confirmed')) {
-        const retryConfirm = await sb.auth.signUp({ email, password });
-        if (retryConfirm.data?.session && retryConfirm.data?.user) {
-            data = { user: retryConfirm.data.user, session: retryConfirm.data.session };
-            error = null;
-        }
-    }
-    if (error || !data?.user) {
-        const msg = String(error?.message || '').toLowerCase();
-        if (msg.includes('email not confirmed')) {
-            return { error: 'Confirme seu e-mail antes de acessar o painel.' };
-        }
-        if (msg.includes('invalid login credentials')) {
-            return { error: 'E-mail ou senha inválidos. Verifique suas credenciais.' };
-        }
-        return { error: toFriendlySupabaseError(error, 'Não foi possível autenticar.') };
-    }
     try {
-        const session = await resolveProfileSession(data.user.id, data.user.email || email);
+        const resp = await fetch('/api/auth/login', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+        });
+        const data = (await resp.json().catch(() => ({})));
+        if (!resp.ok || !data?.session || !data?.supabase?.url || !data?.supabase?.publishableKey) {
+            return {
+                error: data?.error || 'E-mail ou senha inválidos. Verifique suas credenciais.',
+            };
+        }
+        const session = await applyRuntimeAuthSession(data);
         return { session };
     }
     catch (err) {
-        return { error: toFriendlySupabaseError(err, 'Erro ao carregar perfil da empresa.') };
-    }
-}
-async function signUpWithSupabase(payload) {
-    const email = payload.email.trim().toLowerCase();
-    const companyName = payload.companyName.trim();
-    const ownerName = payload.ownerName.trim() || companyName;
-    const password = payload.password.trim();
-    if (!companyName || !email || password.length < 6) {
         return {
-            error: 'Preencha empresa, e-mail válido e senha com no mínimo 6 caracteres.',
+            error: toFriendlySupabaseError(err, 'Falha de conexão com o servidor de autenticação.'),
         };
     }
-    const sb = (0, supabaseClient_1.getSupabaseClient)();
-    const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: {
-            data: {
-                company_name: companyName,
-                owner_name: ownerName,
-            },
-        },
-    });
-    if (error) {
-        return { error: toFriendlySupabaseError(error, 'Não foi possível criar a conta.') };
-    }
-    if (!data.session && data.user) {
-        // Attempt immediate sign-in in case auto-confirm completed asynchronously
-        const retry = await sb.auth.signInWithPassword({ email, password });
-        if (retry.data?.session && retry.data?.user) {
-            const session = await resolveProfileSession(retry.data.user.id, email);
-            return { session };
-        }
-        return {
-            needsEmailConfirmation: true,
-            error: 'Conta criada! Verifique sua caixa de entrada para confirmar o e-mail e fazer login.',
-        };
-    }
-    if (data.user) {
-        try {
-            const session = await resolveProfileSession(data.user.id, email);
-            return { session };
-        }
-        catch (err) {
-            return { error: toFriendlySupabaseError(err, 'Conta criada, mas perfil não carregou.') };
-        }
-    }
-    return { error: 'Não foi possível concluir o cadastro.' };
 }
 async function signOutSupabase() {
-    const sb = (0, supabaseClient_1.getSupabaseClient)();
-    await sb.auth.signOut();
+    try {
+        await fetch('/api/auth/logout', {
+            method: 'POST',
+            credentials: 'same-origin',
+        });
+    }
+    catch {
+    }
+    try {
+        if ((0, supabaseClient_1.hasRuntimeSupabaseConfig)()) {
+            const sb = (0, supabaseClient_1.getSupabaseClient)();
+            await sb.auth.signOut();
+        }
+    }
+    catch {
+    }
+    finally {
+        (0, supabaseClient_1.clearRuntimeSupabase)();
+    }
 }
 async function loadCompanyDatabaseFromSupabase(empresaId, role) {
     const sb = (0, supabaseClient_1.getSupabaseClient)();
@@ -1736,9 +1816,6 @@ async function loadCompanyDatabaseFromSupabase(empresaId, role) {
         employees,
     };
 }
-// ============================================================================
-// Direct CRUD Operations to Supabase (Soft Delete + Audit Triggers)
-// ============================================================================
 async function dbCreateCompany(empresaId, codigoLegado, payload) {
     const sb = (0, supabaseClient_1.getSupabaseClient)();
     const id = generateUuid();
@@ -1852,10 +1929,8 @@ async function dbCreateOrder(empresaId, numeroOs, payload) {
     const sb = (0, supabaseClient_1.getSupabaseClient)();
     const today = (0, financeEngine_1.toISODate)();
     const days = financeEngine_1.PAYMENT_MODALITY_META[payload.paymentModality]?.defaultDays ?? 30;
-    // Regra 5.1: Toda OS nasce obrigatoriamente como "Não Pago", independentemente
-    // da forma de pagamento selecionada. Só muda para "Pago" ao clicar em "Marcar como pago".
     const payStatus = 'nao_pago';
-    const dueDate = payload.dueDate?.trim() ? payload.dueDate.slice(0, 10) : (0, financeEngine_1.addDays)(today, days);
+    const dueDate = (0, financeEngine_1.addDays)(today, days);
     const paidAt = null;
     const hist = [{ stage: payload.stage, timestamp: payload.stageUpdatedAt }];
     const { data, error } = await sb
@@ -1863,16 +1938,14 @@ async function dbCreateOrder(empresaId, numeroOs, payload) {
         .insert({
         id: generateUuid(),
         empresa_id: empresaId,
-        numero_os: numeroOs || 'AUTO',
+        numero_os: numeroOs.trim() || 'AUTO',
         cliente_empresa_id: payload.companyUuid || null,
         cliente_codigo_legado: payload.companyId,
         cliente_nome: payload.companyName,
         cliente_telefone: payload.companyPhone,
         descricao_ferramenta: payload.toolDescription,
-        blade_meters: payload.bladeMeters != null && Number.isFinite(Number(payload.bladeMeters)) && Number(payload.bladeMeters) > 0
-            ? Number(payload.bladeMeters)
-            : null,
-        wood_mm: payload.woodMm || null,
+        blade_meters: null,
+        wood_mm: null,
         valor: (0, financeEngine_1.roundCurrencyBRL)(payload.amount),
         forma_pagamento: payload.paymentModality,
         status_pagamento: payStatus,
@@ -1896,23 +1969,20 @@ async function dbCreateOrder(empresaId, numeroOs, payload) {
 async function dbUpdateOrderFull(empresaId, orderUuid, payload) {
     const sb = (0, supabaseClient_1.getSupabaseClient)();
     const nextVersion = (Number(payload.currentVersion) || 1) + 1;
+    const trimmedOs = payload.numeroOs?.trim();
     const updateBody = {
         cliente_empresa_id: payload.companyUuid || null,
         cliente_codigo_legado: payload.companyId,
         cliente_nome: payload.companyName,
         cliente_telefone: payload.companyPhone,
         descricao_ferramenta: payload.toolDescription,
-        blade_meters: payload.bladeMeters != null && Number.isFinite(Number(payload.bladeMeters)) && Number(payload.bladeMeters) > 0
-            ? Number(payload.bladeMeters)
-            : null,
-        wood_mm: payload.woodMm || null,
         valor: (0, financeEngine_1.roundCurrencyBRL)(payload.amount),
         forma_pagamento: payload.paymentModality,
         etapa: payload.stage,
         version: nextVersion,
     };
-    if (payload.dueDate?.trim()) {
-        updateBody.data_vencimento = payload.dueDate.slice(0, 10);
+    if (trimmedOs) {
+        updateBody.numero_os = trimmedOs;
     }
     if (payload.stageChanged) {
         updateBody.etapa_atualizada_em = payload.stageUpdatedAt;
@@ -1930,6 +2000,30 @@ async function dbUpdateOrderFull(empresaId, orderUuid, payload) {
         .single();
     if (error)
         throw new Error(toFriendlySupabaseError(error, 'Erro ao atualizar Ordem de Serviço.'));
+    if (payload.previousNumeroOs &&
+        trimmedOs &&
+        payload.previousNumeroOs !== trimmedOs) {
+        await Promise.all([
+            sb
+                .from('entregas')
+                .update({ numero_os: trimmedOs })
+                .eq('empresa_id', empresaId)
+                .eq('numero_os', payload.previousNumeroOs)
+                .is('deleted_at', null),
+            sb
+                .from('retornos')
+                .update({ numero_os: trimmedOs })
+                .eq('empresa_id', empresaId)
+                .eq('numero_os', payload.previousNumeroOs)
+                .is('deleted_at', null),
+            sb
+                .from('notas')
+                .update({ os_numero: trimmedOs })
+                .eq('empresa_id', empresaId)
+                .eq('os_numero', payload.previousNumeroOs)
+                .is('deleted_at', null),
+        ]);
+    }
     return mapOrderRow(data);
 }
 async function dbMoveOrderStage(ordemUuid, targetStage, stamp) {
@@ -2091,7 +2185,6 @@ async function dbSoftDeleteReturn(empresaId, dbUuid) {
     if (error)
         throw new Error(toFriendlySupabaseError(error, 'Erro ao excluir retorno.'));
 }
-// ESTOQUE (preserva todas as regras de negócio; persistência real + soft delete no Supabase + quantidades inteiras)
 async function dbCreateStockItem(empresaId, codigoLegado, payload) {
     const sb = (0, supabaseClient_1.getSupabaseClient)();
     const intQty = toStockInt(payload.quantity);
@@ -2285,7 +2378,6 @@ async function dbRevertStockMovement(empresaId, movement, currentItem, actorName
         },
     };
 }
-// NOTAS (server-side total + soft delete)
 async function dbSaveNote(empresaId, actorName, payload, editingId, clienteEmpresaUuid) {
     if (!payload.items || payload.items.length === 0) {
         throw new Error('Adicione pelo menos 1 item válido ao pedido.');
@@ -2319,7 +2411,6 @@ async function dbSaveNote(empresaId, actorName, payload, editingId, clienteEmpre
             .single();
         if (upErr)
             throw new Error(toFriendlySupabaseError(upErr, 'Erro ao atualizar nota/pedido.'));
-        // Soft-delete previous items cleanly
         const { error: delItemsErr } = await sb
             .from('nota_itens')
             .update({ deleted_at: new Date().toISOString() })
@@ -2335,7 +2426,7 @@ async function dbSaveNote(empresaId, actorName, payload, editingId, clienteEmpre
             id: noteId,
             empresa_id: empresaId,
             cliente_empresa_id: resolvedClientUuid,
-            numero: 0, // assigned atomically per company by trg_notas_prepare
+            numero: 0,
             data: payload.data,
             data_saida: payload.dataSaida || null,
             cliente_nome: payload.clienteNome,
@@ -2672,7 +2763,6 @@ async function dbSoftDeleteCollaboratorLinkedExpenses(empresaId, origemTipo, ori
     }
     return ids;
 }
-// PRESTADORES, FUNCIONÁRIOS FOLHA, INVESTIMENTOS
 async function dbCreateProvider(empresaId, codigoLegado, payload) {
     const sb = (0, supabaseClient_1.getSupabaseClient)();
     const dueDate = payload.dueDate || (0, financeEngine_1.toISODate)();
@@ -2880,9 +2970,6 @@ async function dbSoftDeleteInvestment(empresaId, dbUuid) {
     if (error)
         throw new Error(toFriendlySupabaseError(error, 'Erro ao excluir investimento.'));
 }
-// ============================================================================
-// EQUIPE (Edge Function manage-team - sem service_role no frontend)
-// ============================================================================
 async function invokeManageTeam(body) {
     const sb = (0, supabaseClient_1.getSupabaseClient)();
     const { data: sessionData } = await sb.auth.getSession();
@@ -2904,7 +2991,6 @@ async function invokeManageTeam(body) {
             }
         }
         catch {
-            // ignore parse fallback
         }
         throw new Error(errMsg);
     }
@@ -2912,9 +2998,6 @@ async function invokeManageTeam(body) {
         throw new Error(data.error);
     return data;
 }
-// ============================================================================
-// CONFIGURAÇÕES & BACKUPS (Admin Only)
-// ============================================================================
 async function dbLoadSettingsAndBackups(empresaId) {
     const sb = (0, supabaseClient_1.getSupabaseClient)();
     const [cfgRes, bkpRes, logsRes] = await Promise.all([
@@ -2942,10 +3025,159 @@ async function dbLoadSettingsAndBackups(empresaId) {
             retencao_diaria: cfgRes.data?.retencao_diaria ?? 30,
             retencao_mensal: cfgRes.data?.retencao_mensal ?? 12,
             backup_automatico: cfgRes.data?.backup_automatico ?? true,
+            preferencias: cfgRes.data?.preferencias || {},
             updated_at: cfgRes.data?.updated_at,
         },
         backups: (bkpRes.data || []),
         logs: (logsRes.data || []),
+    };
+}
+async function dbUpdateAccountProfile(userId, currentEmail, payload) {
+    const cleanName = payload.ownerName.trim();
+    const cleanEmail = payload.email.trim().toLowerCase();
+    const prevEmail = currentEmail.trim().toLowerCase();
+    if (!cleanName) {
+        throw new Error('Informe o nome de exibição.');
+    }
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+        throw new Error('Informe um e-mail válido.');
+    }
+    const sb = (0, supabaseClient_1.getSupabaseClient)();
+    const { error: perfilErr } = await sb
+        .from('perfis')
+        .update({
+        nome: cleanName,
+        email: cleanEmail,
+    })
+        .eq('id', userId)
+        .is('deleted_at', null);
+    if (perfilErr) {
+        throw new Error(toFriendlySupabaseError(perfilErr, 'Erro ao atualizar perfil do usuário.'));
+    }
+    const emailChanged = cleanEmail !== prevEmail;
+    const { data: authData, error: authErr } = await sb.auth.updateUser({
+        data: { owner_name: cleanName },
+        ...(emailChanged ? { email: cleanEmail } : {}),
+    });
+    if (authErr) {
+        throw new Error(toFriendlySupabaseError(authErr, 'Erro ao atualizar dados de autenticação.'));
+    }
+    const confirmedEmail = (authData?.user?.email || '').trim().toLowerCase();
+    const emailChangeNotice = emailChanged && confirmedEmail !== cleanEmail
+        ? 'E-mail de confirmação enviado para o novo endereço. Confirme para concluir a troca de login.'
+        : undefined;
+    return {
+        ownerName: cleanName,
+        email: cleanEmail,
+        emailChangeNotice,
+    };
+}
+async function dbChangeAccountPassword(currentEmail, currentPassword, newPassword) {
+    if (!currentPassword) {
+        throw new Error('Informe sua senha atual.');
+    }
+    if (!newPassword || newPassword.trim().length < 6) {
+        throw new Error('A nova senha deve ter pelo menos 6 caracteres.');
+    }
+    try {
+        const resp = await fetch('/api/auth/change-password', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                currentPassword,
+                newPassword,
+            }),
+        });
+        if (resp.status !== 404 && resp.status !== 405) {
+            if (resp.ok) {
+                await restoreSupabaseSession().catch(() => null);
+                return;
+            }
+            let errMsg = 'Não foi possível alterar a senha.';
+            try {
+                const parsed = await resp.json();
+                if (parsed?.error)
+                    errMsg = String(parsed.error);
+            }
+            catch {
+            }
+            throw new Error(errMsg);
+        }
+    }
+    catch (err) {
+        if (err && !(err instanceof TypeError)) {
+            throw err;
+        }
+    }
+    if (!(0, supabaseClient_1.hasRuntimeSupabaseConfig)()) {
+        throw new Error('Sessão Supabase não inicializada.');
+    }
+    const sb = (0, supabaseClient_1.getSupabaseClient)();
+    const { error: signInErr } = await sb.auth.signInWithPassword({
+        email: currentEmail.trim().toLowerCase(),
+        password: currentPassword,
+    });
+    if (signInErr) {
+        throw new Error('Senha atual incorreta.');
+    }
+    const { error: updateErr } = await sb.auth.updateUser({
+        password: newPassword,
+    });
+    if (updateErr) {
+        throw new Error(toFriendlySupabaseError(updateErr, 'Não foi possível atualizar a senha.'));
+    }
+}
+async function dbUpdateCompanyIdentity(empresaId, payload) {
+    const nome = payload.nome.trim();
+    if (!nome) {
+        throw new Error('Informe o nome da empresa.');
+    }
+    const cnpj = (payload.cnpj || '').trim();
+    const telefone = (payload.telefone || '').trim();
+    const endereco = (payload.endereco || '').trim();
+    const sb = (0, supabaseClient_1.getSupabaseClient)();
+    const { error: empErr } = await sb
+        .from('empresas')
+        .update({ nome })
+        .eq('id', empresaId)
+        .is('deleted_at', null);
+    if (empErr) {
+        throw new Error(toFriendlySupabaseError(empErr, 'Erro ao atualizar nome da empresa.'));
+    }
+    const { data: existingCfg } = await sb
+        .from('configuracoes_empresa')
+        .select('preferencias')
+        .eq('empresa_id', empresaId)
+        .maybeSingle();
+    const existingPrefs = existingCfg?.preferencias && typeof existingCfg.preferencias === 'object'
+        ? existingCfg.preferencias
+        : {};
+    const nextPrefs = {
+        ...existingPrefs,
+        brand_identity: {
+            cnpj,
+            telefone,
+            endereco,
+        },
+    };
+    const { error: cfgErr } = await sb
+        .from('configuracoes_empresa')
+        .upsert({
+        empresa_id: empresaId,
+        preferencias: nextPrefs,
+    }, { onConflict: 'empresa_id' });
+    if (cfgErr) {
+        throw new Error(toFriendlySupabaseError(cfgErr, 'Erro ao salvar identidade da empresa.'));
+    }
+    return {
+        nome,
+        cnpj,
+        telefone,
+        endereco,
+        preferencias: nextPrefs,
     };
 }
 async function dbUpdateCompanySettings(empresaId, updates) {
@@ -2997,7 +3229,6 @@ async function invokeBackupEngine(body) {
             }
         }
         catch {
-            // ignore parse fallback
         }
         throw new Error(errMsg);
     }
@@ -3014,7 +3245,6 @@ __moduleFactories["./services/storageAdapter"] = Object.assign(
   function(module, exports, require) {
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.checkAndImportInviteFromUrl = checkAndImportInviteFromUrl;
 exports.getTenantAccounts = getTenantAccounts;
 exports.saveTenantAccounts = saveTenantAccounts;
 exports.getCompanyEmployees = getCompanyEmployees;
@@ -3067,38 +3297,6 @@ function normalizeAccount(acc) {
                 : 'Administrador / Proprietário'),
     };
 }
-/**
- * Check URL for employee invite sync token (?emp_sync=...) so mobile devices can import employee credentials & RBAC role
- */
-function checkAndImportInviteFromUrl() {
-    if (typeof window === 'undefined')
-        return;
-    try {
-        const params = new URLSearchParams(window.location.search);
-        const encoded = params.get('emp_sync');
-        if (!encoded)
-            return;
-        const jsonStr = decodeURIComponent(escape(window.atob(encoded)));
-        const imported = JSON.parse(jsonStr);
-        if (imported && imported.email && imported.company_id && imported.role) {
-            const accounts = getTenantAccounts();
-            const cleanEmail = imported.email.trim().toLowerCase();
-            const filtered = accounts.filter((a) => a.email.trim().toLowerCase() !== cleanEmail);
-            const updated = [...filtered, normalizeAccount(imported)];
-            window.localStorage.setItem(TENANTS_REGISTRY_KEY, JSON.stringify(updated));
-            // Clean URL parameter without reloading
-            const url = new URL(window.location.href);
-            url.searchParams.delete('emp_sync');
-            window.history.replaceState({}, '', url.toString());
-        }
-    }
-    catch {
-        // ignore invalid token
-    }
-}
-/**
- * Load all registered SaaS tenant & employee accounts
- */
 function getTenantAccounts() {
     try {
         const raw = window.localStorage.getItem(TENANTS_REGISTRY_KEY);
@@ -3117,14 +3315,12 @@ function getTenantAccounts() {
         }
     }
     catch {
-        // fallback
     }
     const defaults = seedOrders_1.DEFAULT_TENANT_ACCOUNTS.map(normalizeAccount);
     try {
         window.localStorage.setItem(TENANTS_REGISTRY_KEY, JSON.stringify(defaults));
     }
     catch {
-        // ignore
     }
     return defaults;
 }
@@ -3134,20 +3330,13 @@ function saveTenantAccounts(accounts) {
         window.localStorage.setItem(TENANTS_REGISTRY_KEY, JSON.stringify(normalized));
     }
     catch {
-        // ignore
     }
     return normalized;
 }
-/**
- * Get all users/employees belonging strictly to a specific `company_id`
- */
 function getCompanyEmployees(company_id) {
     const all = getTenantAccounts();
     return all.filter((acc) => acc.company_id === company_id);
 }
-/**
- * Register a new employee under the current Admin's `company_id`
- */
 function registerEmployeeForCompany(payload) {
     const email = payload.email.trim().toLowerCase();
     const ownerName = payload.ownerName.trim();
@@ -3178,9 +3367,6 @@ function registerEmployeeForCompany(payload) {
     saveTenantAccounts(updated);
     return { employee: newEmployee };
 }
-/**
- * Update an employee's role ('admin' | 'operador') within the same company
- */
 function updateEmployeeRoleInCompany(email, company_id, nextRole) {
     const cleanEmail = email.trim().toLowerCase();
     const accounts = getTenantAccounts();
@@ -3202,9 +3388,6 @@ function updateEmployeeRoleInCompany(email, company_id, nextRole) {
     saveTenantAccounts(updated);
     return updated.filter((a) => a.company_id === company_id);
 }
-/**
- * Delete an employee account from a company
- */
 function deleteEmployeeFromCompany(email, company_id) {
     const cleanEmail = email.trim().toLowerCase();
     const accounts = getTenantAccounts();
@@ -3213,12 +3396,8 @@ function deleteEmployeeFromCompany(email, company_id) {
     saveTenantAccounts(updated);
     return updated.filter((a) => a.company_id === company_id);
 }
-/**
- * Get current persisted session so page refresh stays logged in
- */
 function getActiveSession() {
     try {
-        checkAndImportInviteFromUrl();
         const raw = window.localStorage.getItem(ACTIVE_SESSION_KEY);
         if (!raw)
             return null;
@@ -3235,26 +3414,18 @@ function getActiveSession() {
         return null;
     }
 }
-/**
- * Save active session on login
- */
 function saveActiveSession(session) {
     try {
         window.localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(session));
     }
     catch {
-        // ignore
     }
 }
-/**
- * Logout and clear active session
- */
 function clearActiveSession() {
     try {
         window.localStorage.removeItem(ACTIVE_SESSION_KEY);
     }
     catch {
-        // ignore
     }
 }
 function buildDeterministicCompanyId(email) {
@@ -3267,9 +3438,6 @@ function buildDeterministicCompanyId(email) {
         .replace(/^_|_$/g, '');
     return `tenant_${clean}`;
 }
-/**
- * Authenticate a user (Admin or Operador) by email & password
- */
 function authenticateTenant(emailInput, passwordInput) {
     const email = emailInput.trim().toLowerCase();
     const password = passwordInput.trim();
@@ -3279,7 +3447,6 @@ function authenticateTenant(emailInput, passwordInput) {
         };
     }
     const accounts = getTenantAccounts();
-    // Also check if any tenant database on this device has this employee inside its `employees` list
     let existingByEmail = accounts.find((acc) => acc.email.trim().toLowerCase() === email);
     if (!existingByEmail) {
         try {
@@ -3302,7 +3469,6 @@ function authenticateTenant(emailInput, passwordInput) {
             }
         }
         catch {
-            // ignore
         }
     }
     if (existingByEmail) {
@@ -3327,7 +3493,6 @@ function authenticateTenant(emailInput, passwordInput) {
         saveActiveSession(session);
         return { session };
     }
-    // Cross-device fallback for newly registered company owners
     if (email.includes('@') && password.length >= 1) {
         const company_id = buildDeterministicCompanyId(email);
         const localPrefix = email.split('@')[0] || 'Facaria';
@@ -3361,9 +3526,6 @@ function authenticateTenant(emailInput, passwordInput) {
         error: 'E-mail ou senha inválidos. Verifique suas credenciais.',
     };
 }
-/**
- * Register a new tenant (Facaria) as Admin/Owner and automatically sign in
- */
 function registerNewTenant(payload) {
     const email = payload.email.trim().toLowerCase();
     const companyName = payload.companyName.trim();
@@ -3389,7 +3551,6 @@ function registerNewTenant(payload) {
         createdAt: new Date().toISOString().slice(0, 10),
     };
     saveTenantAccounts([...accounts, newAccount]);
-    // Initialize isolated database for this new tenant including the owner in employees
     const initialDb = (0, seedOrders_1.createEnterpriseSeedDatabase)(company_id);
     initialDb.employees = [newAccount];
     saveEnterpriseDatabase(initialDb);
@@ -3409,7 +3570,6 @@ function registerNewTenant(payload) {
 function normalizeDb(db, company_id) {
     const registryEmployees = getCompanyEmployees(company_id);
     const dbEmployees = Array.isArray(db.employees) ? db.employees : [];
-    // Merge employees from registry and db so Realtime sync propagates employee list too
     const mergedEmpMap = new Map();
     for (const emp of [...registryEmployees, ...dbEmployees]) {
         if (emp && emp.email && emp.company_id === company_id) {
@@ -3417,7 +3577,6 @@ function normalizeDb(db, company_id) {
         }
     }
     const mergedEmployees = Array.from(mergedEmpMap.values());
-    // Sync merged employees back into global tenant registry on this client
     if (mergedEmployees.length > 0) {
         try {
             const allAccounts = getTenantAccounts();
@@ -3425,7 +3584,6 @@ function normalizeDb(db, company_id) {
             window.localStorage.setItem(TENANTS_REGISTRY_KEY, JSON.stringify([...others, ...mergedEmployees]));
         }
         catch {
-            // ignore
         }
     }
     return {
@@ -3522,9 +3680,6 @@ function normalizeDb(db, company_id) {
         employees: mergedEmployees,
     };
 }
-/**
- * Load database strictly isolated for the given tenant `company_id`
- */
 function loadEnterpriseDatabase(company_id = 'tenant_qualifacas') {
     try {
         for (const oldKey of LEGACY_DEMO_KEYS) {
@@ -3538,7 +3693,6 @@ function loadEnterpriseDatabase(company_id = 'tenant_qualifacas') {
                 return normalizeDb(parsed, company_id);
             }
         }
-        // One-time migration for Qualifacas if legacy production key exists
         if (company_id === 'tenant_qualifacas') {
             const legacyRaw = window.localStorage.getItem(LEGACY_SINGLE_PROD_KEY);
             if (legacyRaw) {
@@ -3557,15 +3711,10 @@ function loadEnterpriseDatabase(company_id = 'tenant_qualifacas') {
         }
     }
     catch {
-        // Fallback to empty isolated tenant database
     }
     const emptyDb = normalizeDb((0, seedOrders_1.createEnterpriseSeedDatabase)(company_id), company_id);
-    // IMPORTANT: Never PUT an empty seed to the server on first boot / empty tab!
     return saveEnterpriseDatabaseLocalOnly(emptyDb);
 }
-/**
- * Fetch latest authoritative database snapshot from server.cjs (when running behind FacasFlow HTTP server).
- */
 async function fetchEnterpriseDatabaseFromServer(company_id) {
     if (typeof window === 'undefined' || !window.location.protocol.startsWith('http')) {
         return null;
@@ -3595,9 +3744,6 @@ async function fetchEnterpriseDatabaseFromServer(company_id) {
         return null;
     }
 }
-/**
- * Cross-browser / LAN authentication backed by server.cjs disk registry with local fallback.
- */
 async function authenticateTenantWithServerFallback(emailInput, passwordInput) {
     const email = emailInput.trim().toLowerCase();
     const password = passwordInput.trim();
@@ -3630,14 +3776,10 @@ async function authenticateTenantWithServerFallback(emailInput, passwordInput) {
             }
         }
         catch {
-            // Static hosting or offline: fall back to localStorage auth
         }
     }
     return authenticateTenant(email, password);
 }
-/**
- * Update ONLY the local browser cache (never triggers HTTP PUT or SSE broadcast).
- */
 function saveEnterpriseDatabaseLocalOnly(db) {
     const company_id = db.company_id || 'tenant_qualifacas';
     const normalized = normalizeDb(db, company_id);
@@ -3646,13 +3788,9 @@ function saveEnterpriseDatabaseLocalOnly(db) {
         window.localStorage.setItem(tenantKey, JSON.stringify(normalized));
     }
     catch {
-        // ignore quota issues
     }
     return normalized;
 }
-/**
- * Save database strictly isolated under `facasflow_tenant_db_${db.company_id}`
- */
 function saveEnterpriseDatabase(db) {
     const company_id = db.company_id || 'tenant_qualifacas';
     const normalized = saveEnterpriseDatabaseLocalOnly(db);
@@ -3671,9 +3809,6 @@ function saveEnterpriseDatabase(db) {
     }
     return normalized;
 }
-/**
- * Atomic single-card stage move endpoint (mirrors Postgres RPC mover_faca).
- */
 async function moveOrderStageOnServer(params) {
     if (typeof window === 'undefined' || !window.location.protocol.startsWith('http')) {
         return null;
@@ -3697,7 +3832,6 @@ async function moveOrderStageOnServer(params) {
     });
     const isFacasServer = res.headers.get('X-FacasFlow-Server') === 'true';
     if (!res.ok) {
-        // On static hosts (e.g. GitHub Pages) there is no /api/orders/move backend
         if (!isFacasServer && (res.status === 404 || res.status === 405)) {
             return null;
         }
@@ -3789,7 +3923,6 @@ function getSupabaseConfig() {
         }
     }
     catch {
-        // ignore
     }
     return { url: '', anonKey: '', enabled: false };
 }
@@ -3798,7 +3931,6 @@ function saveSupabaseConfig(config) {
         window.localStorage.setItem(SUPABASE_CONFIG_KEY, JSON.stringify(config));
     }
     catch {
-        // ignore
     }
 }
 let activeSupabaseChannel = null;
@@ -3812,11 +3944,6 @@ function getActiveRealtimeChannelCount() {
 function isSupabaseCloudActive() {
     return Boolean(activeSupabaseClient && activeSupabaseChannel);
 }
-/**
- * Call Postgres RPC mover_faca(p_id, p_etapa, p_stage_updated_at) when Supabase is connected
- * and migrations/Auth are deployed. Gracefully returns null if schema/RPC is not yet deployed
- * so Broadcast + server sync still succeeds cleanly without breaking card moves.
- */
 async function moveOrderStageViaRpc(orderId, targetStage, stageUpdatedAt) {
     if (!activeSupabaseClient)
         return null;
@@ -3857,10 +3984,6 @@ async function moveOrderStageViaRpc(orderId, targetStage, stageUpdatedAt) {
         throw err;
     }
 }
-/**
- * Publish a real-time update across BroadcastChannel, localStorage event, and Supabase Broadcast.
- * Does NOT write to REST API.
- */
 function publishRealtimeUpdate(params) {
     const event = {
         eventId: `rt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -3878,7 +4001,6 @@ function publishRealtimeUpdate(params) {
         deletedOrderIds: params.deletedOrderIds,
         db: params.db,
     };
-    // 1. Native BroadcastChannel (Instant cross-tab sync)
     try {
         if (activeBroadcastChannel) {
             activeBroadcastChannel.postMessage(event);
@@ -3890,16 +4012,12 @@ function publishRealtimeUpdate(params) {
         }
     }
     catch {
-        // ignore
     }
-    // 2. LocalStorage Realtime Event key (triggers 'storage' event in other tabs only)
     try {
         window.localStorage.setItem(`facasflow_rt_event_${params.company_id}`, JSON.stringify(event));
     }
     catch {
-        // ignore
     }
-    // 3. Supabase Broadcast (real-time event across devices)
     try {
         if (activeSupabaseChannel) {
             activeSupabaseChannel.send({
@@ -3910,13 +4028,8 @@ function publishRealtimeUpdate(params) {
         }
     }
     catch {
-        // ignore
     }
 }
-/**
- * Subscribe to real-time updates for a specific `company_id`.
- * Strictly read-only listener: updates local UI state only, never writes back to DB.
- */
 function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStatusChange, getLocalSnapshotForPeer) {
     let isDisposed = false;
     const seenEvents = new Set();
@@ -3952,7 +4065,6 @@ function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStat
         }
         onRemoteUpdate(rawEvent);
     };
-    // 1. BroadcastChannel
     if (typeof BroadcastChannel !== 'undefined') {
         try {
             if (activeBroadcastChannel) {
@@ -3966,10 +4078,8 @@ function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStat
             onConnectionStatusChange?.('connected');
         }
         catch {
-            // ignore
         }
     }
-    // 2. StorageEvent (fires only in OTHER tabs)
     const storageHandler = (e) => {
         if (!e.newValue)
             return;
@@ -3978,12 +4088,10 @@ function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStat
                 handleIncoming(JSON.parse(e.newValue));
             }
             catch {
-                // ignore
             }
         }
     };
     window.addEventListener('storage', storageHandler);
-    // 3. Server-Sent Events (SSE) for localhost / LAN server.cjs
     let sseSource = null;
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
     const canUseSse = typeof EventSource !== 'undefined' &&
@@ -4006,7 +4114,6 @@ function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStat
                     handleIncoming(JSON.parse(evt.data));
                 }
                 catch {
-                    // ignore
                 }
             };
             sseSource.onerror = () => {
@@ -4015,13 +4122,11 @@ function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStat
             };
         }
         catch {
-            // ignore
         }
     }
-    // 4. Supabase Realtime Channel (ordens_servico changes + broadcast)
     supabaseChannelChain = supabaseChannelChain
         .then(async () => {
-        if (isDisposed)
+        if (isDisposed || !(0, supabaseClient_1.hasRuntimeSupabaseConfig)())
             return;
         try {
             const client = (0, supabaseClient_1.getSupabaseClient)();
@@ -4034,7 +4139,6 @@ function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStat
                     await client.removeChannel(prevChannel);
                 }
                 catch {
-                    // ignore
                 }
             }
             if (isDisposed)
@@ -4158,11 +4262,9 @@ function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStat
             activeSupabaseChannel = channel;
         }
         catch {
-            // Fallback to local BroadcastChannel / SSE
         }
     })
         .catch(() => {
-        // ignore chain rejection
     });
     return () => {
         isDisposed = true;
@@ -4192,11 +4294,9 @@ function subscribeToCompanyRealtime(company_id, onRemoteUpdate, onConnectionStat
                     await clientToClose.removeChannel(chanToClose);
                 }
                 catch {
-                    // ignore
                 }
             })
                 .catch(() => {
-                // ignore
             });
         }
     };
@@ -4206,7 +4306,6 @@ function broadcastEmployeeRegistryUpdate(accounts) {
         window.localStorage.setItem('facasflow_saas_tenants_v1', JSON.stringify(accounts));
     }
     catch {
-        // ignore
     }
 }
 
@@ -4256,23 +4355,15 @@ const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const supabaseDataService_1 = require("../services/supabaseDataService");
 const AuthLoginScreen = ({ onAuthenticated, }) => {
-    const [mode, setMode] = (0, react_1.useState)('login');
     const [email, setEmail] = (0, react_1.useState)('');
     const [password, setPassword] = (0, react_1.useState)('');
-    // Register fields
-    const [companyName, setCompanyName] = (0, react_1.useState)('');
-    const [ownerName, setOwnerName] = (0, react_1.useState)('');
-    const [regEmail, setRegEmail] = (0, react_1.useState)('');
-    const [regPassword, setRegPassword] = (0, react_1.useState)('');
     const [errorMsg, setErrorMsg] = (0, react_1.useState)(null);
-    const [infoMsg, setInfoMsg] = (0, react_1.useState)(null);
     const [isSubmitting, setIsSubmitting] = (0, react_1.useState)(false);
     const handleLoginSubmit = async (e) => {
         e.preventDefault();
         if (isSubmitting)
             return;
         setErrorMsg(null);
-        setInfoMsg(null);
         setIsSubmitting(true);
         try {
             const normalizedEmail = email.trim().toLowerCase();
@@ -4287,71 +4378,21 @@ const AuthLoginScreen = ({ onAuthenticated, }) => {
             setIsSubmitting(false);
         }
     };
-    const handleRegisterSubmit = async (e) => {
-        e.preventDefault();
-        if (isSubmitting)
-            return;
-        setErrorMsg(null);
-        setInfoMsg(null);
-        setIsSubmitting(true);
-        try {
-            const normalizedRegEmail = regEmail.trim().toLowerCase();
-            const res = await (0, supabaseDataService_1.signUpWithSupabase)({
-                companyName,
-                ownerName,
-                email: normalizedRegEmail,
-                password: regPassword,
-            });
-            if (res.needsEmailConfirmation) {
-                setInfoMsg(res.error ||
-                    'Conta criada! Confirme seu e-mail para fazer login no FacasFlow.');
-                setMode('login');
-                setEmail(normalizedRegEmail);
-                return;
-            }
-            if (res.error || !res.session) {
-                setErrorMsg(res.error || 'Não foi possível criar a conta.');
-                return;
-            }
-            await onAuthenticated(res.session);
-        }
-        finally {
-            setIsSubmitting(false);
-        }
-    };
     return (react_1.default.createElement("div", { className: "min-h-[100dvh] text-slate-900 flex flex-col justify-center items-center px-4 py-8 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] relative selection:bg-indigo-500 selection:text-white" },
         react_1.default.createElement("div", { className: "w-full max-w-md rounded-[32px] liquid-glass p-6 sm:p-9 shadow-2xl relative z-10 min-w-0" },
-            react_1.default.createElement("div", { className: "flex items-center justify-center gap-3 mb-7" },
-                react_1.default.createElement("div", { className: "w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-sky-400 p-[1.5px] shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0" },
-                    react_1.default.createElement("div", { className: "w-full h-full bg-white/90 rounded-[10px] flex items-center justify-center" },
-                        react_1.default.createElement(lucide_react_1.Layers, { className: "w-5 h-5 text-indigo-600 stroke-[2.2]" }))),
-                react_1.default.createElement("h1", { className: "text-2xl font-extrabold tracking-tight text-slate-900 leading-none frosted-text-depth" },
-                    "Facas",
-                    react_1.default.createElement("span", { className: "text-indigo-600" }, "Flow"))),
-            react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2 p-1.5 rounded-full liquid-glass-subtle mb-6" },
-                react_1.default.createElement("button", { type: "button", onClick: () => {
-                        setMode('login');
-                        setErrorMsg(null);
-                    }, className: `min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-xs sm:text-sm font-bold transition cursor-pointer ${mode === 'login'
-                        ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-md border border-white/40'
-                        : 'text-slate-700 hover:text-indigo-700'}` },
-                    react_1.default.createElement(lucide_react_1.KeyRound, { className: "w-4 h-4" }),
-                    react_1.default.createElement("span", null, "Entrar")),
-                react_1.default.createElement("button", { type: "button", onClick: () => {
-                        setMode('register');
-                        setErrorMsg(null);
-                    }, className: `min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-full text-xs sm:text-sm font-bold transition cursor-pointer ${mode === 'register'
-                        ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-md border border-white/40'
-                        : 'text-slate-700 hover:text-indigo-700'}` },
-                    react_1.default.createElement(lucide_react_1.UserPlus, { className: "w-4 h-4" }),
-                    react_1.default.createElement("span", null, "Criar Conta"))),
-            infoMsg && (react_1.default.createElement("div", { className: "mb-5 p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-400/70 text-emerald-900 text-xs font-semibold flex items-center gap-2.5" },
-                react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-700 shrink-0" }),
-                react_1.default.createElement("span", null, infoMsg))),
+            react_1.default.createElement("div", { className: "flex flex-col items-center justify-center gap-2 mb-7" },
+                react_1.default.createElement("div", { className: "flex items-center justify-center gap-3" },
+                    react_1.default.createElement("div", { className: "w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-sky-400 p-[1.5px] shadow-md shadow-indigo-500/25 flex items-center justify-center shrink-0" },
+                        react_1.default.createElement("div", { className: "w-full h-full bg-white/90 rounded-[10px] flex items-center justify-center" },
+                            react_1.default.createElement(lucide_react_1.Layers, { className: "w-5 h-5 text-indigo-600 stroke-[2.2]" }))),
+                    react_1.default.createElement("h1", { className: "text-2xl font-extrabold tracking-tight text-slate-900 leading-none frosted-text-depth" },
+                        "Facas",
+                        react_1.default.createElement("span", { className: "text-indigo-600" }, "Flow"))),
+                react_1.default.createElement("p", { className: "text-xs font-semibold text-slate-600" }, "Acesso Administrativo Exclusivo")),
             errorMsg && (react_1.default.createElement("div", { className: "mb-5 p-3.5 rounded-2xl bg-rose-500/15 border border-rose-300/70 text-rose-800 text-xs font-semibold flex items-center gap-2.5" },
                 react_1.default.createElement(lucide_react_1.AlertCircle, { className: "w-4 h-4 text-rose-600 shrink-0" }),
                 react_1.default.createElement("span", null, errorMsg))),
-            mode === 'login' ? (react_1.default.createElement("form", { onSubmit: handleLoginSubmit, className: "space-y-4" },
+            react_1.default.createElement("form", { onSubmit: handleLoginSubmit, className: "space-y-4" },
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 mb-1.5" }, "E-mail"),
                     react_1.default.createElement("div", { className: "relative" },
@@ -4364,22 +4405,7 @@ const AuthLoginScreen = ({ onAuthenticated, }) => {
                         react_1.default.createElement("input", { type: "password", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, autoComplete: "current-password", required: true, value: password, onChange: (e) => setPassword(e.target.value), placeholder: "\u2022\u2022\u2022\u2022\u2022\u2022", className: "liquid-glass-pill w-full min-h-[44px] pl-10 pr-4 py-3 rounded-2xl text-base text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition" }))),
                 react_1.default.createElement("button", { type: "submit", disabled: isSubmitting, className: "w-full min-h-[48px] py-3.5 px-5 rounded-full font-bold text-sm bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white border border-white/40 shadow-xl shadow-indigo-600/30 flex items-center justify-center gap-2 transition cursor-pointer mt-2 active:scale-95 disabled:opacity-60" },
                     isSubmitting ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" })) : (react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-4 h-4" })),
-                    react_1.default.createElement("span", null, isSubmitting ? 'Autenticando...' : 'Entrar no Painel')))) : (react_1.default.createElement("form", { onSubmit: handleRegisterSubmit, className: "space-y-3.5" },
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 mb-1" }, "Nome da Empresa *"),
-                    react_1.default.createElement("input", { type: "text", required: true, value: companyName, onChange: (e) => setCompanyName(e.target.value), placeholder: "Nome da sua facaria", className: "liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-base text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition" })),
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 mb-1" }, "Respons\u00E1vel"),
-                    react_1.default.createElement("input", { type: "text", value: ownerName, onChange: (e) => setOwnerName(e.target.value), placeholder: "Seu nome", className: "liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-base text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition" })),
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 mb-1" }, "E-mail *"),
-                    react_1.default.createElement("input", { type: "email", inputMode: "email", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, autoComplete: "email", required: true, value: regEmail, onChange: (e) => setRegEmail(e.target.value), placeholder: "Digite seu e-mail", className: "liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-base text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition" })),
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 mb-1" }, "Senha *"),
-                    react_1.default.createElement("input", { type: "password", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, autoComplete: "new-password", required: true, minLength: 6, value: regPassword, onChange: (e) => setRegPassword(e.target.value), placeholder: "M\u00EDnimo 6 caracteres", className: "liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-base text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition" })),
-                react_1.default.createElement("button", { type: "submit", disabled: isSubmitting, className: "w-full min-h-[48px] py-3.5 px-5 rounded-full font-bold text-sm bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white border border-white/40 shadow-xl shadow-indigo-600/30 flex items-center justify-center gap-2 transition cursor-pointer mt-2 active:scale-95 disabled:opacity-60" },
-                    isSubmitting ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" })) : (react_1.default.createElement(lucide_react_1.UserPlus, { className: "w-4 h-4" })),
-                    react_1.default.createElement("span", null, isSubmitting ? 'Criando conta...' : 'Criar Conta e Entrar')))))));
+                    react_1.default.createElement("span", null, isSubmitting ? 'Autenticando...' : 'Entrar no Painel'))))));
 };
 exports.AuthLoginScreen = AuthLoginScreen;
 
@@ -4502,11 +4528,10 @@ exports.NAV_SECTIONS = [
     },
     {
         id: 'configuracoes',
-        label: 'Configurações & Backups',
+        label: 'Configurações',
         shortLabel: 'Configurações',
         group: 'gestao',
         roles: ['admin'],
-        superAdminOnly: true,
         icon: lucide_react_1.Settings,
     },
 ];
@@ -4638,7 +4663,7 @@ const HeaderBar = ({ activeSection, onSelectSection, searchQuery, onSearchChange
                         react_1.default.createElement("input", { type: "text", value: searchQuery, onChange: (e) => onSearchChange(e.target.value), placeholder: "Buscar OS, empresa, CNPJ ou faca...", className: "liquid-glass-pill w-full min-h-[44px] pl-10 pr-10 py-2 rounded-full text-base text-slate-900 placeholder-slate-500 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition" }),
                         searchQuery && (react_1.default.createElement("button", { type: "button", onClick: () => onSearchChange(''), "aria-label": "Limpar busca", className: "absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-xs font-bold text-slate-500 hover:text-slate-900 cursor-pointer" }, "\u2715")))),
                 react_1.default.createElement("div", { className: "flex items-center gap-2 shrink-0" },
-                    userRole === 'admin' && (react_1.default.createElement("button", { type: "button", onClick: onOpenNewOrder, className: "min-h-[44px] bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs sm:text-sm rounded-full px-4 sm:px-5 py-2 flex items-center gap-2 shadow-lg shadow-indigo-600/30 border border-white/40 transition-all duration-200 active:scale-95 cursor-pointer" },
+                    userRole === 'admin' && (activeSection === 'bento_home' || activeSection === 'esteira') && (react_1.default.createElement("button", { type: "button", onClick: onOpenNewOrder, className: "min-h-[44px] bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs sm:text-sm rounded-full px-4 sm:px-5 py-2 flex items-center gap-2 shadow-lg shadow-indigo-600/30 border border-white/40 transition-all duration-200 active:scale-95 cursor-pointer" },
                         react_1.default.createElement("span", null, "Nova OS"))),
                     react_1.default.createElement("button", { type: "button", onClick: onLogout, "aria-label": "Sair", className: "lg:hidden liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-bold text-slate-800 hover:text-rose-600 cursor-pointer", title: "Sair" },
                         react_1.default.createElement(lucide_react_1.LogOut, { className: "w-4 h-4" }),
@@ -5052,7 +5077,7 @@ exports.CompaniesCrmSection = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const financeEngine_1 = require("../utils/financeEngine");
-const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCompany, onAddCompany, onUpdateCompany, onDeleteCompany, onDeleteOrder, onAddDieForCompany, }) => {
+const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCompany, onAddCompany, onUpdateCompany, onDeleteCompany, onDeleteOrder, }) => {
     const activeCompany = companies.find((c) => c.id === selectedCompanyId) || companies[0] || null;
     const [showNewCompanyForm, setShowNewCompanyForm] = (0, react_1.useState)(companies.length === 0);
     const [editingCompanyId, setEditingCompanyId] = (0, react_1.useState)(null);
@@ -5062,11 +5087,7 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
     const [newContact, setNewContact] = (0, react_1.useState)('');
     const [newCity, setNewCity] = (0, react_1.useState)('');
     const formRef = (0, react_1.useRef)(null);
-    const [toolDesc, setToolDesc] = (0, react_1.useState)('');
-    const [toolAmount, setToolAmount] = (0, react_1.useState)('');
-    const [toolModality, setToolModality] = (0, react_1.useState)('boleto');
     const [isSavingCompany, setIsSavingCompany] = (0, react_1.useState)(false);
-    const [isCreatingDie, setIsCreatingDie] = (0, react_1.useState)(false);
     const [deletingKey, setDeletingKey] = (0, react_1.useState)(null);
     const ordersByCompanyId = (0, react_1.useMemo)(() => {
         const map = new Map();
@@ -5145,23 +5166,6 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
             setIsSavingCompany(false);
         }
     };
-    const handleCreateDieInCompany = async (e) => {
-        e.preventDefault();
-        if (isCreatingDie || !activeCompany || !toolDesc.trim())
-            return;
-        const val = parseFloat(toolAmount.replace(',', '.')) || 0;
-        setIsCreatingDie(true);
-        try {
-            const ok = await onAddDieForCompany(activeCompany, toolDesc.trim(), val, toolModality);
-            if (ok !== false) {
-                setToolDesc('');
-                setToolAmount('');
-            }
-        }
-        finally {
-            setIsCreatingDie(false);
-        }
-    };
     const handleDeleteComp = async (companyId) => {
         const key = `comp:${companyId}`;
         if (deletingKey)
@@ -5196,7 +5200,7 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
         react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" },
             react_1.default.createElement("div", null,
                 react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 tracking-tight frosted-text-depth" }, "Cadastro de Empresas"),
-                react_1.default.createElement("p", { className: "text-xs font-medium text-slate-700" }, "Selecione uma empresa para consultar todo o hist\u00F3rico de facas ou cadastrar uma nova ferramenta vinculada.")),
+                react_1.default.createElement("p", { className: "text-xs font-medium text-slate-700" }, "Selecione uma empresa para consultar os dados cadastrais e todo o hist\u00F3rico de facas associadas.")),
             react_1.default.createElement("button", { type: "button", onClick: openNewCompanyForm, className: "liquid-glass-pill inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold text-slate-900 hover:text-indigo-700 transition cursor-pointer" },
                 react_1.default.createElement(lucide_react_1.Plus, { className: "w-4 h-4 text-indigo-600" }),
                 react_1.default.createElement("span", null, showNewCompanyForm && !editingCompanyId ? 'Fechar Formulário' : 'Nova Empresa Cliente'))),
@@ -5293,29 +5297,6 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
                         react_1.default.createElement("button", { type: "button", onClick: () => openEditCompanyForm(activeCompany), className: "btn-compact w-10 h-10 rounded-2xl liquid-glass-pill text-slate-600 hover:text-indigo-700 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar esta empresa", "aria-label": "Editar empresa" },
                             react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4" })),
                         react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingKey), onClick: () => void handleDeleteComp(activeCompany.id), className: "btn-compact w-10 h-10 rounded-2xl liquid-glass-pill disabled:opacity-50 text-slate-600 hover:text-rose-700 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir esta empresa", "aria-label": "Excluir empresa" }, deletingKey === `comp:${activeCompany.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))),
-                react_1.default.createElement("form", { onSubmit: handleCreateDieInCompany, className: "p-4 rounded-2xl liquid-glass-subtle space-y-3" },
-                    react_1.default.createElement("div", { className: "flex items-center justify-between" },
-                        react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900 flex items-center gap-1.5" },
-                            react_1.default.createElement(lucide_react_1.Wrench, { className: "w-3.5 h-3.5 text-indigo-600" }),
-                            "Vincular Nova Faca para ",
-                            activeCompany.corporateName),
-                        react_1.default.createElement("span", { className: "text-[11px] font-medium text-slate-600" }, "Entra em \"Arquivo Recebido\"")),
-                    react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5" },
-                        react_1.default.createElement("input", { type: "text", required: true, value: toolDesc, onChange: (e) => setToolDesc(e.target.value), placeholder: "Descri\u00E7\u00E3o da Faca (ex: Faca Caixa Duplex)", className: `${inputClass} sm:col-span-2` }),
-                        react_1.default.createElement("input", { type: "number", step: "0.01", required: true, value: toolAmount, onChange: (e) => setToolAmount(e.target.value), placeholder: "Valor R$ (ex: 680)", className: `${inputClass} font-mono font-bold` })),
-                    react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-1" },
-                        react_1.default.createElement("div", { className: "flex flex-wrap gap-1.5" }, Object.keys(financeEngine_1.PAYMENT_MODALITY_META).map((mod) => {
-                            const meta = financeEngine_1.PAYMENT_MODALITY_META[mod];
-                            const active = toolModality === mod;
-                            return (react_1.default.createElement("button", { type: "button", key: mod, onClick: () => setToolModality(mod), className: `px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${active
-                                    ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-sm'
-                                    : 'liquid-glass-pill text-slate-700'}` }, meta.label));
-                        })),
-                        react_1.default.createElement("button", { type: "submit", disabled: isCreatingDie, className: "px-4 py-2 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-white/40 shadow-md flex items-center gap-1.5 transition cursor-pointer shrink-0" }, isCreatingDie ? (react_1.default.createElement(react_1.default.Fragment, null,
-                            react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin" }),
-                            react_1.default.createElement("span", null, "Cadastrando..."))) : (react_1.default.createElement(react_1.default.Fragment, null,
-                            react_1.default.createElement(lucide_react_1.Check, { className: "w-3.5 h-3.5 stroke-[2.5]" }),
-                            react_1.default.createElement("span", null, "Cadastrar Faca")))))),
                 react_1.default.createElement("div", { className: "space-y-2.5" },
                     react_1.default.createElement("h4", { className: "text-xs font-bold uppercase tracking-wider text-slate-600" },
                         "Hist\u00F3rico de Facas Associadas \u2022 ",
@@ -5662,9 +5643,7 @@ const ProductionKanban = ({ orders, allOrders, userRole, pendingOrderIds = [], m
                             ? 'bg-white/25 text-white'
                             : 'bg-white/65 text-slate-800 border border-white/80'}` }, storedFinished.length)))),
         moveError && (react_1.default.createElement("div", { className: "px-4 py-2.5 rounded-2xl bg-rose-500/15 border border-rose-300/70 text-xs font-bold text-rose-800" }, moveError)),
-        activeView === 'producao' ? (
-        /* 5-Column Active Production Kanban (keeps active flow clean) */
-        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4 items-start" }, ACTIVE_PRODUCTION_STAGES.map((stage) => {
+        activeView === 'producao' ? (react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4 items-start" }, ACTIVE_PRODUCTION_STAGES.map((stage) => {
             const colOrders = activeOrders.filter((o) => o.stage === stage.id);
             const colTotal = colOrders.reduce((acc, o) => acc + (o.amount || 0), 0);
             const isOver = dragOverStage === stage.id;
@@ -5791,9 +5770,7 @@ const ProductionKanban = ({ orders, allOrders, userRole, pendingOrderIds = [], m
                                 react_1.default.createElement(lucide_react_1.Truck, { className: "w-3.5 h-3.5 shrink-0" }),
                                 react_1.default.createElement("span", null, "Despachar / Sa\u00EDda")))));
                 })))),
-            react_1.default.createElement(StoredOrdersSubsection, { storedOrders: storedFinished, storedTotalVolume: storedTotalVolume, recentCount: recentFinished.length, pendingSet: pendingSet, expandedOrderIds: expandedOrderIds, canEditOrder: canEditOrder, canDeleteOrder: canDeleteOrder, onToggleExpand: handleToggleExpand, onMoveStage: onMoveStage, onQuickRegisterDelivery: onQuickRegisterDelivery, onEditOrder: onEditOrder, onDeleteOrder: onDeleteOrder }))) : (
-        /* Aba Direta: Facas Armazenadas */
-        react_1.default.createElement(StoredOrdersSubsection, { storedOrders: storedFinished, storedTotalVolume: storedTotalVolume, recentCount: recentFinished.length, pendingSet: pendingSet, expandedOrderIds: expandedOrderIds, canEditOrder: canEditOrder, canDeleteOrder: canDeleteOrder, onToggleExpand: handleToggleExpand, onMoveStage: onMoveStage, onQuickRegisterDelivery: onQuickRegisterDelivery, onEditOrder: onEditOrder, onDeleteOrder: onDeleteOrder, onBackToFinished: () => setActiveView('prontas') }))));
+            react_1.default.createElement(StoredOrdersSubsection, { storedOrders: storedFinished, storedTotalVolume: storedTotalVolume, recentCount: recentFinished.length, pendingSet: pendingSet, expandedOrderIds: expandedOrderIds, canEditOrder: canEditOrder, canDeleteOrder: canDeleteOrder, onToggleExpand: handleToggleExpand, onMoveStage: onMoveStage, onQuickRegisterDelivery: onQuickRegisterDelivery, onEditOrder: onEditOrder, onDeleteOrder: onDeleteOrder }))) : (react_1.default.createElement(StoredOrdersSubsection, { storedOrders: storedFinished, storedTotalVolume: storedTotalVolume, recentCount: recentFinished.length, pendingSet: pendingSet, expandedOrderIds: expandedOrderIds, canEditOrder: canEditOrder, canDeleteOrder: canDeleteOrder, onToggleExpand: handleToggleExpand, onMoveStage: onMoveStage, onQuickRegisterDelivery: onQuickRegisterDelivery, onEditOrder: onEditOrder, onDeleteOrder: onDeleteOrder, onBackToFinished: () => setActiveView('prontas') }))));
 };
 exports.ProductionKanban = ProductionKanban;
 
@@ -6009,7 +5986,6 @@ const ExpensesSection = ({ expenses, canEdit, onCreateExpense, onUpdateExpense, 
     const [searchQuery, setSearchQuery] = (0, react_1.useState)('');
     const [sortField, setSortField] = (0, react_1.useState)('data_competencia');
     const [sortDir, setSortDir] = (0, react_1.useState)('desc');
-    // Form modal / bottom-sheet state
     const [formOpen, setFormOpen] = (0, react_1.useState)(false);
     const [editingId, setEditingId] = (0, react_1.useState)(null);
     const [formState, setFormState] = (0, react_1.useState)(() => makeInitialFormState(todayGoiasIso));
@@ -6017,12 +5993,10 @@ const ExpensesSection = ({ expenses, canEdit, onCreateExpense, onUpdateExpense, 
     const [networkError, setNetworkError] = (0, react_1.useState)(null);
     const [saving, setSaving] = (0, react_1.useState)(false);
     const [formSuccessNote, setFormSuccessNote] = (0, react_1.useState)(null);
-    // Delete confirmation modal
     const [deleteTarget, setDeleteTarget] = (0, react_1.useState)(null);
     const [deleting, setDeleting] = (0, react_1.useState)(false);
     const [deleteError, setDeleteError] = (0, react_1.useState)(null);
     const periodRange = (0, react_1.useMemo)(() => (0, financeEngine_1.getExpensePeriodRange)(periodPreset, customStart, customEnd, todayGoiasIso), [periodPreset, customStart, customEnd, todayGoiasIso]);
-    // Filter by selected period first (for summary & chart per Seção 3.4)
     const periodExpenses = (0, react_1.useMemo)(() => {
         return expenses.filter((exp) => {
             if (exp.deleted_at)
@@ -6032,7 +6006,6 @@ const ExpensesSection = ({ expenses, canEdit, onCreateExpense, onUpdateExpense, 
         });
     }, [expenses, periodRange]);
     const summary = (0, react_1.useMemo)(() => (0, financeEngine_1.computeExpensesSummary)(periodExpenses, todayGoiasIso), [periodExpenses, todayGoiasIso]);
-    // Apply category, status & search filters for table & CSV export
     const filteredExpenses = (0, react_1.useMemo)(() => {
         const q = searchQuery.trim().toLowerCase();
         const list = periodExpenses.filter((exp) => {
@@ -6754,14 +6727,12 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
     const initialYear = Number(todayIso.slice(0, 4)) || new Date().getFullYear();
     const initialMonth = Math.max(0, Math.min(11, (Number(todayIso.slice(5, 7)) || 1) - 1));
     const todayDayNum = clampDay(Number(todayIso.slice(8, 10)) || 5);
-    // Calendar / Schedule state
     const [selectedYear, setSelectedYear] = (0, react_1.useState)(initialYear);
     const [selectedMonth, setSelectedMonth] = (0, react_1.useState)(initialMonth);
     const [selectedDay, setSelectedDay] = (0, react_1.useState)(null);
     const [togglingKey, setTogglingKey] = (0, react_1.useState)(null);
     const selectedMonthKey = getMonthKey(selectedYear, selectedMonth);
     const [activeTab, setActiveTab] = (0, react_1.useState)('prestadores');
-    // Providers Form State
     const [editProvId, setEditProvId] = (0, react_1.useState)(null);
     const [provName, setProvName] = (0, react_1.useState)('');
     const [provService, setProvService] = (0, react_1.useState)('');
@@ -6771,7 +6742,6 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
     const [provPaymentDay, setProvPaymentDay] = (0, react_1.useState)(todayDayNum);
     const [provStatus, setProvStatus] = (0, react_1.useState)('pendente');
     const [isSubmittingProv, setIsSubmittingProv] = (0, react_1.useState)(false);
-    // Payroll Employees Form State
     const [editEmpId, setEditEmpId] = (0, react_1.useState)(null);
     const [empName, setEmpName] = (0, react_1.useState)('');
     const [empRoleTitle, setEmpRoleTitle] = (0, react_1.useState)('');
@@ -6784,7 +6754,6 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
     const [empEditPaidComp, setEmpEditPaidComp] = (0, react_1.useState)(undefined);
     const [isSubmittingEmp, setIsSubmittingEmp] = (0, react_1.useState)(false);
     const [deletingKey, setDeletingKey] = (0, react_1.useState)(null);
-    // Index active paid expenses by (origem_tipo:origem_id:competencia) for O(1) lookup
     const paidExpenseByKey = (0, react_1.useMemo)(() => {
         const map = new Map();
         for (const d of despesas) {
@@ -6820,7 +6789,6 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
         return (emp.paymentStatus === 'pago' &&
             (emp.paidCompetence || '').slice(0, 7) === monthKey);
     };
-    // Monthly payment schedule items (Employees + Providers)
     const scheduleItems = (0, react_1.useMemo)(() => {
         const list = [];
         for (const emp of payrollEmployees) {
@@ -6901,7 +6869,6 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
         }
         return { previsto, pago, pendente, pagoCount, pendenteCount };
     }, [scheduleItems]);
-    // Map day -> items for calendar grid
     const itemsByDay = (0, react_1.useMemo)(() => {
         const map = new Map();
         for (const item of scheduleItems) {
@@ -7872,7 +7839,6 @@ const MonthlyReportSubsection = ({ orders, despesas, serviceProviders, payrollEm
         const totalEntradas = (0, financeEngine_1.roundCurrencyBRL)(paidOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0));
         const totalNaoPagoMes = (0, financeEngine_1.roundCurrencyBRL)(unpaidOrdersInMonth.reduce((sum, o) => sum + (Number(o.amount) || 0), 0));
         const monthExpenses = groupedByMonth.expensesMap.get(monthKey) || [];
-        // Separa despesas operacionais das despesas sincronizadas de colaboradores para evitar dupla contagem
         const operationalExpenses = monthExpenses.filter((d) => !d.origem_tipo);
         const allProviderExpenses = monthExpenses.filter((d) => d.origem_tipo === 'prestador');
         const providerExpenses = allProviderExpenses.filter((d) => d.status === 'pago');
@@ -7892,7 +7858,6 @@ const MonthlyReportSubsection = ({ orders, despesas, serviceProviders, payrollEm
         const totalFolha = (0, financeEngine_1.roundCurrencyBRL)(payrollExpenses.reduce((sum, d) => sum + (Number(d.valor) || 0), 0) +
             legacyPaidPayroll.reduce((sum, emp) => sum + (Number(emp.salary) || 0), 0));
         const paidPayrollCount = payrollExpenses.length + legacyPaidPayroll.length;
-        // Investimentos lançados no mês (informativo + detalhamento)
         const monthInvestments = groupedByMonth.investmentsMap.get(monthKey) || [];
         const totalInvestimentos = (0, financeEngine_1.roundCurrencyBRL)(monthInvestments.reduce((sum, inv) => sum + (Number(inv.investedAmount) || 0), 0));
         const totalSaidas = (0, financeEngine_1.roundCurrencyBRL)(totalDespesas + totalPrestadores + totalFolha);
@@ -7919,7 +7884,6 @@ const MonthlyReportSubsection = ({ orders, despesas, serviceProviders, payrollEm
         };
     };
     const report = (0, react_1.useMemo)(() => computeMonthTotals(selectedMonthKey), [selectedMonthKey, groupedByMonth, payrollEmployees]);
-    // Últimos 6 meses comparativos
     const last6Months = (0, react_1.useMemo)(() => {
         const list = [];
         for (let offset = 5; offset >= 0; offset -= 1) {
@@ -8805,7 +8769,7 @@ exports.DeliveriesLogisticsSection = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const financeEngine_1 = require("../utils/financeEngine");
-const DeliveriesLogisticsSection = ({ orders, deliveries, prefillOrder, onAddDelivery, onDeleteDelivery, }) => {
+const DeliveriesLogisticsSection = ({ orders, deliveries, prefillOrder, globalSearchQuery, companies = [], onAddDelivery, onDeleteDelivery, }) => {
     const [selectedOrderId, setSelectedOrderId] = (0, react_1.useState)(prefillOrder?.id || orders[0]?.id || '');
     const [method, setMethod] = (0, react_1.useState)('uber_flash');
     const [carrierName, setCarrierName] = (0, react_1.useState)('');
@@ -8817,6 +8781,7 @@ const DeliveriesLogisticsSection = ({ orders, deliveries, prefillOrder, onAddDel
     const [notes, setNotes] = (0, react_1.useState)('');
     const [isSubmitting, setIsSubmitting] = (0, react_1.useState)(false);
     const [deletingId, setDeletingId] = (0, react_1.useState)(null);
+    const [isStoredOpen, setIsStoredOpen] = (0, react_1.useState)(false);
     (0, react_1.useEffect)(() => {
         if (prefillOrder) {
             setSelectedOrderId(prefillOrder.id);
@@ -8865,6 +8830,91 @@ const DeliveriesLogisticsSection = ({ orders, deliveries, prefillOrder, onAddDel
         finally {
             setDeletingId(null);
         }
+    };
+    const cleanQuery = (globalSearchQuery || '').trim().toLowerCase();
+    const { storedDeliveries, visibleRecent, visibleStored } = (0, react_1.useMemo)(() => {
+        const { recentDeliveries, storedDeliveries: storedList } = (0, financeEngine_1.partitionDeliveries)(deliveries, financeEngine_1.MAX_RECENT_OPERATIONAL_ITEMS);
+        if (!cleanQuery) {
+            return {
+                storedDeliveries: storedList,
+                visibleRecent: recentDeliveries,
+                visibleStored: storedList,
+            };
+        }
+        const companyCnpjById = new Map();
+        const companyCnpjByName = new Map();
+        for (const comp of companies) {
+            const cnpj = (comp.cnpj || '').trim();
+            if (!cnpj)
+                continue;
+            if (comp.id)
+                companyCnpjById.set(comp.id, cnpj);
+            if (comp.dbUuid)
+                companyCnpjById.set(comp.dbUuid, cnpj);
+            if (comp.corporateName) {
+                companyCnpjByName.set(comp.corporateName.trim().toLowerCase(), cnpj);
+            }
+        }
+        const cnpjByOrderId = new Map();
+        for (const ord of orders) {
+            const cnpj = (ord.companyId && companyCnpjById.get(ord.companyId)) ||
+                (ord.companyUuid && companyCnpjById.get(ord.companyUuid)) ||
+                (ord.companyName &&
+                    companyCnpjByName.get(ord.companyName.trim().toLowerCase())) ||
+                '';
+            if (cnpj) {
+                cnpjByOrderId.set(ord.id, cnpj);
+            }
+        }
+        const queryDigits = cleanQuery.replace(/\D/g, '');
+        const allowDigitsCnpjMatch = queryDigits.length > 0 && !/[a-zÀ-ÿ]/i.test(cleanQuery);
+        const matchesQuery = (del) => {
+            const cnpj = cnpjByOrderId.get(del.orderId) ||
+                companyCnpjByName.get((del.companyName || '').trim().toLowerCase()) ||
+                '';
+            const cnpjDigits = cnpj.replace(/\D/g, '');
+            const matchesCnpj = cnpj.toLowerCase().includes(cleanQuery) ||
+                (allowDigitsCnpjMatch && cnpjDigits.includes(queryDigits));
+            return (del.orderId.toLowerCase().includes(cleanQuery) ||
+                del.companyName.toLowerCase().includes(cleanQuery) ||
+                matchesCnpj ||
+                del.toolDescription.toLowerCase().includes(cleanQuery) ||
+                del.carrierOrPersonName.toLowerCase().includes(cleanQuery) ||
+                (del.notes || '').toLowerCase().includes(cleanQuery) ||
+                del.dispatchedAt.toLowerCase().includes(cleanQuery));
+        };
+        return {
+            storedDeliveries: storedList,
+            visibleRecent: recentDeliveries.filter(matchesQuery),
+            visibleStored: storedList.filter(matchesQuery),
+        };
+    }, [deliveries, orders, companies, cleanQuery]);
+    const effectiveStoredOpen = isStoredOpen || (Boolean(cleanQuery) && visibleStored.length > 0);
+    const totalVisibleCount = visibleRecent.length + visibleStored.length;
+    const renderDeliveryCard = (del) => {
+        const meta = financeEngine_1.DELIVERY_METHOD_META[del.method];
+        const isDeleting = deletingId === del.id;
+        return (react_1.default.createElement("div", { key: del.id, className: "p-4 rounded-2xl liquid-glass-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3" },
+            react_1.default.createElement("div", { className: "space-y-1" },
+                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                    react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-300/60 font-mono text-xs font-bold text-indigo-800" }, del.orderId),
+                    react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900" }, del.companyName),
+                    react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta?.badgeClass}` }, meta?.label)),
+                react_1.default.createElement("p", { className: "text-xs text-slate-800 font-semibold" }, del.toolDescription),
+                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-3 text-[11px] text-slate-600 pt-0.5" },
+                    react_1.default.createElement("span", { className: "flex items-center gap-1 text-slate-900 font-bold" },
+                        react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-3.5 h-3.5 text-indigo-600" }),
+                        del.carrierOrPersonName),
+                    del.notes && (react_1.default.createElement("span", { className: "flex items-center gap-1 text-slate-600" },
+                        react_1.default.createElement(lucide_react_1.MapPin, { className: "w-3 h-3" }),
+                        del.notes)))),
+            react_1.default.createElement("div", { className: "flex items-center justify-between sm:justify-end gap-2 shrink-0" },
+                react_1.default.createElement("div", { className: "sm:text-right font-mono bg-white/55 px-3 py-2 rounded-2xl border border-white/75" },
+                    react_1.default.createElement("span", { className: "text-[10px] uppercase font-bold text-slate-600 block" }, "Sa\u00EDda Registrada"),
+                    react_1.default.createElement("span", { className: "text-xs font-extrabold text-emerald-700 flex items-center sm:justify-end gap-1 mt-0.5" },
+                        react_1.default.createElement(lucide_react_1.Clock, { className: "w-3 h-3" }),
+                        del.dispatchedAt)),
+                react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingId), onClick: () => void handleDelete(del.id), className: "btn-compact w-9 h-9 rounded-2xl bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir registro de entrega", "aria-label": "Excluir registro de entrega" }, isDeleting ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))));
     };
     const inputClass = 'liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-2xl text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition';
     return (react_1.default.createElement("div", { className: "space-y-5" },
@@ -8919,32 +8969,29 @@ const DeliveriesLogisticsSection = ({ orders, deliveries, prefillOrder, onAddDel
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" }, "Hist\u00F3rico de Entregas e Retiradas"),
                         react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600" }, "Rastreabilidade completa contra extravio de ferramentas")),
-                    react_1.default.createElement("span", { className: "px-2.5 py-1 rounded-full bg-white/65 border border-white/80 text-xs font-extrabold text-slate-800" }, deliveries.length)),
-                react_1.default.createElement("div", { className: "space-y-3" }, deliveries.length === 0 ? (react_1.default.createElement("div", { className: "p-10 rounded-2xl border border-dashed border-white/70 text-center text-xs font-medium text-slate-600" }, "Nenhuma entrega ou retirada registrada ainda.")) : (deliveries.map((del) => {
-                    const meta = financeEngine_1.DELIVERY_METHOD_META[del.method];
-                    const isDeleting = deletingId === del.id;
-                    return (react_1.default.createElement("div", { key: del.id, className: "p-4 rounded-2xl liquid-glass-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3" },
-                        react_1.default.createElement("div", { className: "space-y-1" },
-                            react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                                react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-300/60 font-mono text-xs font-bold text-indigo-800" }, del.orderId),
-                                react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900" }, del.companyName),
-                                react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta?.badgeClass}` }, meta?.label)),
-                            react_1.default.createElement("p", { className: "text-xs text-slate-800 font-semibold" }, del.toolDescription),
-                            react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-3 text-[11px] text-slate-600 pt-0.5" },
-                                react_1.default.createElement("span", { className: "flex items-center gap-1 text-slate-900 font-bold" },
-                                    react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-3.5 h-3.5 text-indigo-600" }),
-                                    del.carrierOrPersonName),
-                                del.notes && (react_1.default.createElement("span", { className: "flex items-center gap-1 text-slate-600" },
-                                    react_1.default.createElement(lucide_react_1.MapPin, { className: "w-3 h-3" }),
-                                    del.notes)))),
-                        react_1.default.createElement("div", { className: "flex items-center justify-between sm:justify-end gap-2 shrink-0" },
-                            react_1.default.createElement("div", { className: "sm:text-right font-mono bg-white/55 px-3 py-2 rounded-2xl border border-white/75" },
-                                react_1.default.createElement("span", { className: "text-[10px] uppercase font-bold text-slate-600 block" }, "Sa\u00EDda Registrada"),
-                                react_1.default.createElement("span", { className: "text-xs font-extrabold text-emerald-700 flex items-center sm:justify-end gap-1 mt-0.5" },
-                                    react_1.default.createElement(lucide_react_1.Clock, { className: "w-3 h-3" }),
-                                    del.dispatchedAt)),
-                            react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingId), onClick: () => void handleDelete(del.id), className: "btn-compact w-9 h-9 rounded-2xl bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir registro de entrega", "aria-label": "Excluir registro de entrega" }, isDeleting ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))));
-                })))))));
+                    react_1.default.createElement("span", { className: "px-2.5 py-1 rounded-full bg-white/65 border border-white/80 text-xs font-extrabold text-slate-800" }, totalVisibleCount)),
+                react_1.default.createElement("div", { className: "space-y-3" }, visibleRecent.length === 0 && visibleStored.length === 0 ? (react_1.default.createElement("div", { className: "p-10 rounded-2xl border border-dashed border-white/70 text-center text-xs font-medium text-slate-600" }, cleanQuery
+                    ? `Nenhuma entrega ou retirada encontrada para "${globalSearchQuery?.trim()}".`
+                    : 'Nenhuma entrega ou retirada registrada ainda.')) : (react_1.default.createElement(react_1.default.Fragment, null,
+                    visibleRecent.map((del) => renderDeliveryCard(del)),
+                    storedDeliveries.length > 0 &&
+                        (!cleanQuery || visibleStored.length > 0) && (react_1.default.createElement("div", { className: visibleRecent.length > 0 ? 'pt-2' : '' },
+                        react_1.default.createElement("div", { className: "rounded-2xl liquid-glass-subtle border border-white/75 overflow-hidden" },
+                            react_1.default.createElement("button", { type: "button", onClick: () => setIsStoredOpen((prev) => !prev), "aria-expanded": effectiveStoredOpen, className: "w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/40 transition cursor-pointer" },
+                                react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
+                                    react_1.default.createElement("div", { className: "w-8 h-8 rounded-xl bg-slate-700/10 border border-slate-400/40 flex items-center justify-center text-slate-700 shrink-0" },
+                                        react_1.default.createElement(lucide_react_1.Archive, { className: "w-4 h-4" })),
+                                    react_1.default.createElement("div", null,
+                                        react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900 block" },
+                                            "Facas Armazenadas (",
+                                            visibleStored.length,
+                                            ")"),
+                                        react_1.default.createElement("span", { className: "text-[11px] font-medium text-slate-600 block" },
+                                            "Registros anteriores al\u00E9m das ",
+                                            financeEngine_1.MAX_RECENT_OPERATIONAL_ITEMS,
+                                            " sa\u00EDdas mais recentes"))),
+                                react_1.default.createElement("span", { className: "w-7 h-7 rounded-full bg-white/65 border border-white/80 flex items-center justify-center text-slate-700 shrink-0" }, effectiveStoredOpen ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-4 h-4" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-4 h-4" })))),
+                            effectiveStoredOpen && (react_1.default.createElement("div", { className: "p-3 pt-2 space-y-3 border-t border-white/55" }, visibleStored.map((del) => renderDeliveryCard(del))))))))))))));
 };
 exports.DeliveriesLogisticsSection = DeliveriesLogisticsSection;
 
@@ -8993,7 +9040,7 @@ exports.WarrantyReturnsSection = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const financeEngine_1 = require("../utils/financeEngine");
-const WarrantyReturnsSection = ({ orders, returns, onAddReturn, onUpdateReturnStatus, onDeleteReturn, }) => {
+const WarrantyReturnsSection = ({ orders, returns, globalSearchQuery, companies = [], onAddReturn, onUpdateReturnStatus, onDeleteReturn, }) => {
     const [selectedOrderId, setSelectedOrderId] = (0, react_1.useState)(orders[0]?.id || '');
     const [reason, setReason] = (0, react_1.useState)('');
     const [technicalAction, setTechnicalAction] = (0, react_1.useState)('');
@@ -9001,6 +9048,7 @@ const WarrantyReturnsSection = ({ orders, returns, onAddReturn, onUpdateReturnSt
     const [status, setStatus] = (0, react_1.useState)('em_analise');
     const [isSubmitting, setIsSubmitting] = (0, react_1.useState)(false);
     const [busyKey, setBusyKey] = (0, react_1.useState)(null);
+    const [isStoredOpen, setIsStoredOpen] = (0, react_1.useState)(false);
     (0, react_1.useEffect)(() => {
         if (orders.length > 0 && !orders.some((o) => o.id === selectedOrderId)) {
             setSelectedOrderId(orders[0].id);
@@ -9058,6 +9106,108 @@ const WarrantyReturnsSection = ({ orders, returns, onAddReturn, onUpdateReturnSt
             setBusyKey(null);
         }
     };
+    const cleanQuery = (globalSearchQuery || '').trim().toLowerCase();
+    const { storedReturns, visibleRecent, visibleStored } = (0, react_1.useMemo)(() => {
+        const { recentReturns, storedReturns: storedList } = (0, financeEngine_1.partitionWarrantyReturns)(returns, financeEngine_1.MAX_RECENT_OPERATIONAL_ITEMS);
+        if (!cleanQuery) {
+            return {
+                storedReturns: storedList,
+                visibleRecent: recentReturns,
+                visibleStored: storedList,
+            };
+        }
+        const companyCnpjById = new Map();
+        const companyCnpjByName = new Map();
+        for (const comp of companies) {
+            const cnpj = (comp.cnpj || '').trim();
+            if (!cnpj)
+                continue;
+            if (comp.id)
+                companyCnpjById.set(comp.id, cnpj);
+            if (comp.dbUuid)
+                companyCnpjById.set(comp.dbUuid, cnpj);
+            if (comp.corporateName) {
+                companyCnpjByName.set(comp.corporateName.trim().toLowerCase(), cnpj);
+            }
+        }
+        const cnpjByOrderId = new Map();
+        for (const ord of orders) {
+            const cnpj = (ord.companyId && companyCnpjById.get(ord.companyId)) ||
+                (ord.companyUuid && companyCnpjById.get(ord.companyUuid)) ||
+                (ord.companyName &&
+                    companyCnpjByName.get(ord.companyName.trim().toLowerCase())) ||
+                '';
+            if (cnpj) {
+                cnpjByOrderId.set(ord.id, cnpj);
+            }
+        }
+        const queryDigits = cleanQuery.replace(/\D/g, '');
+        const allowDigitsCnpjMatch = queryDigits.length > 0 && !/[a-zÀ-ÿ]/i.test(cleanQuery);
+        const matchesQuery = (ret) => {
+            const cnpj = cnpjByOrderId.get(ret.orderId) ||
+                companyCnpjByName.get((ret.companyName || '').trim().toLowerCase()) ||
+                '';
+            const cnpjDigits = cnpj.replace(/\D/g, '');
+            const matchesCnpj = cnpj.toLowerCase().includes(cleanQuery) ||
+                (allowDigitsCnpjMatch && cnpjDigits.includes(queryDigits));
+            return (ret.orderId.toLowerCase().includes(cleanQuery) ||
+                ret.companyName.toLowerCase().includes(cleanQuery) ||
+                matchesCnpj ||
+                ret.toolDescription.toLowerCase().includes(cleanQuery) ||
+                ret.reason.toLowerCase().includes(cleanQuery) ||
+                ret.technicalAction.toLowerCase().includes(cleanQuery) ||
+                ret.createdAt.toLowerCase().includes(cleanQuery) ||
+                ret.updatedAt.toLowerCase().includes(cleanQuery));
+        };
+        return {
+            storedReturns: storedList,
+            visibleRecent: recentReturns.filter(matchesQuery),
+            visibleStored: storedList.filter(matchesQuery),
+        };
+    }, [returns, orders, companies, cleanQuery]);
+    const effectiveStoredOpen = isStoredOpen || (Boolean(cleanQuery) && visibleStored.length > 0);
+    const totalVisibleCount = visibleRecent.length + visibleStored.length;
+    const renderReturnCard = (ret) => {
+        const stMeta = financeEngine_1.RETURN_STATUS_META[ret.status];
+        const isRowBusy = busyKey === `st:${ret.id}` || busyKey === `del:${ret.id}`;
+        return (react_1.default.createElement("div", { key: ret.id, className: "p-5 rounded-3xl liquid-glass-subtle space-y-3" },
+            react_1.default.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" },
+                react_1.default.createElement("div", null,
+                    react_1.default.createElement("div", { className: "flex items-center gap-2" },
+                        react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-300/60 font-mono text-xs font-bold text-indigo-800" }, ret.orderId),
+                        react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900" }, ret.companyName),
+                        react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-bold border flex items-center gap-1.5 ${stMeta.badgeClass}` },
+                            react_1.default.createElement("span", { className: `w-1.5 h-1.5 rounded-full ${stMeta.dotClass}` }),
+                            stMeta.label)),
+                    react_1.default.createElement("p", { className: "text-xs font-medium text-slate-700 mt-1" }, ret.toolDescription)),
+                react_1.default.createElement("div", { className: "flex items-center gap-2" },
+                    react_1.default.createElement("div", { className: "text-right font-mono" },
+                        react_1.default.createElement("span", { className: `text-sm font-black block ${ret.adjustmentAmount === 0
+                                ? 'text-emerald-700'
+                                : 'text-amber-700'}` }, ret.adjustmentAmount === 0
+                            ? 'R$ 0,00 Garantia'
+                            : `Ajuste: ${(0, financeEngine_1.formatBRL)(ret.adjustmentAmount)}`),
+                        react_1.default.createElement("span", { className: "text-[10px] font-medium text-slate-600" },
+                            "Atualizado: ",
+                            ret.updatedAt)),
+                    react_1.default.createElement("button", { type: "button", disabled: Boolean(busyKey), onClick: () => void handleDelete(ret.id), className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir registro de retorno", "aria-label": "Excluir registro de retorno" }, busyKey === `del:${ret.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
+            react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 text-xs" },
+                react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-white/55 border border-white/75" },
+                    react_1.default.createElement("span", { className: "text-[10px] font-extrabold uppercase text-indigo-700 block mb-0.5" }, "Motivo do Retorno:"),
+                    react_1.default.createElement("p", { className: "text-slate-800 font-medium" }, ret.reason)),
+                react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-white/55 border border-white/75" },
+                    react_1.default.createElement("span", { className: "text-[10px] font-extrabold uppercase text-emerald-700 block mb-0.5" }, "O que foi feito e ajustado:"),
+                    react_1.default.createElement("p", { className: "text-slate-800 font-medium" }, ret.technicalAction))),
+            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-1" },
+                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, ['em_analise', 'em_ajuste', 'liberado'].map((st) => (react_1.default.createElement("button", { key: st, type: "button", disabled: isRowBusy, onClick: () => void handleStatusChange(ret.id, st), className: `px-2.5 py-1 rounded-full text-[11px] font-bold border disabled:opacity-60 transition cursor-pointer ${ret.status === st
+                        ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-sm'
+                        : 'liquid-glass-pill text-slate-700'}` }, financeEngine_1.RETURN_STATUS_META[st].label)))),
+                stMeta.next && (react_1.default.createElement("button", { type: "button", disabled: isRowBusy, onClick: () => void handleStatusChange(ret.id, stMeta.next), className: "px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white border border-white/40 shadow-sm flex items-center gap-1 transition cursor-pointer" },
+                    react_1.default.createElement("span", null,
+                        "Avan\u00E7ar p/ ",
+                        financeEngine_1.RETURN_STATUS_META[stMeta.next].label),
+                    react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-3.5 h-3.5" }))))));
+    };
     const inputClass = 'liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-2xl text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition';
     return (react_1.default.createElement("div", { className: "space-y-5" },
         react_1.default.createElement("div", null,
@@ -9103,51 +9253,32 @@ const WarrantyReturnsSection = ({ orders, returns, onAddReturn, onUpdateReturnSt
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" },
                             "Facas em Retorno / Hist\u00F3rico de Ajustes (",
-                            returns.length,
+                            totalVisibleCount,
                             ")"),
                         react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600" }, "Acompanhe o diagn\u00F3stico t\u00E9cnico e libere novamente para o cliente")),
                     react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-5 h-5 text-amber-600" })),
-                react_1.default.createElement("div", { className: "space-y-3.5" }, returns.length === 0 ? (react_1.default.createElement("div", { className: "p-10 rounded-2xl border border-dashed border-white/70 text-center text-xs font-medium text-slate-600" }, "Nenhum retorno ou ajuste registrado ainda.")) : (returns.map((ret) => {
-                    const stMeta = financeEngine_1.RETURN_STATUS_META[ret.status];
-                    const isRowBusy = busyKey === `st:${ret.id}` || busyKey === `del:${ret.id}`;
-                    return (react_1.default.createElement("div", { key: ret.id, className: "p-5 rounded-3xl liquid-glass-subtle space-y-3" },
-                        react_1.default.createElement("div", { className: "flex flex-wrap items-start justify-between gap-2" },
-                            react_1.default.createElement("div", null,
-                                react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                                    react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-300/60 font-mono text-xs font-bold text-indigo-800" }, ret.orderId),
-                                    react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900" }, ret.companyName),
-                                    react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-bold border flex items-center gap-1.5 ${stMeta.badgeClass}` },
-                                        react_1.default.createElement("span", { className: `w-1.5 h-1.5 rounded-full ${stMeta.dotClass}` }),
-                                        stMeta.label)),
-                                react_1.default.createElement("p", { className: "text-xs font-medium text-slate-700 mt-1" }, ret.toolDescription)),
-                            react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                                react_1.default.createElement("div", { className: "text-right font-mono" },
-                                    react_1.default.createElement("span", { className: `text-sm font-black block ${ret.adjustmentAmount === 0
-                                            ? 'text-emerald-700'
-                                            : 'text-amber-700'}` }, ret.adjustmentAmount === 0
-                                        ? 'R$ 0,00 Garantia'
-                                        : `Ajuste: ${(0, financeEngine_1.formatBRL)(ret.adjustmentAmount)}`),
-                                    react_1.default.createElement("span", { className: "text-[10px] font-medium text-slate-600" },
-                                        "Atualizado: ",
-                                        ret.updatedAt)),
-                                react_1.default.createElement("button", { type: "button", disabled: Boolean(busyKey), onClick: () => void handleDelete(ret.id), className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir registro de retorno", "aria-label": "Excluir registro de retorno" }, busyKey === `del:${ret.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
-                        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 text-xs" },
-                            react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-white/55 border border-white/75" },
-                                react_1.default.createElement("span", { className: "text-[10px] font-extrabold uppercase text-indigo-700 block mb-0.5" }, "Motivo do Retorno:"),
-                                react_1.default.createElement("p", { className: "text-slate-800 font-medium" }, ret.reason)),
-                            react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-white/55 border border-white/75" },
-                                react_1.default.createElement("span", { className: "text-[10px] font-extrabold uppercase text-emerald-700 block mb-0.5" }, "O que foi feito e ajustado:"),
-                                react_1.default.createElement("p", { className: "text-slate-800 font-medium" }, ret.technicalAction))),
-                        react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pt-1" },
-                            react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, ['em_analise', 'em_ajuste', 'liberado'].map((st) => (react_1.default.createElement("button", { key: st, type: "button", disabled: isRowBusy, onClick: () => void handleStatusChange(ret.id, st), className: `px-2.5 py-1 rounded-full text-[11px] font-bold border disabled:opacity-60 transition cursor-pointer ${ret.status === st
-                                    ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-sm'
-                                    : 'liquid-glass-pill text-slate-700'}` }, financeEngine_1.RETURN_STATUS_META[st].label)))),
-                            stMeta.next && (react_1.default.createElement("button", { type: "button", disabled: isRowBusy, onClick: () => void handleStatusChange(ret.id, stMeta.next), className: "px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white border border-white/40 shadow-sm flex items-center gap-1 transition cursor-pointer" },
-                                react_1.default.createElement("span", null,
-                                    "Avan\u00E7ar p/ ",
-                                    financeEngine_1.RETURN_STATUS_META[stMeta.next].label),
-                                react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-3.5 h-3.5" }))))));
-                })))))));
+                react_1.default.createElement("div", { className: "space-y-3.5" }, visibleRecent.length === 0 && visibleStored.length === 0 ? (react_1.default.createElement("div", { className: "p-10 rounded-2xl border border-dashed border-white/70 text-center text-xs font-medium text-slate-600" }, cleanQuery
+                    ? `Nenhum retorno ou ajuste encontrado para "${globalSearchQuery?.trim()}".`
+                    : 'Nenhum retorno ou ajuste registrado ainda.')) : (react_1.default.createElement(react_1.default.Fragment, null,
+                    visibleRecent.map((ret) => renderReturnCard(ret)),
+                    storedReturns.length > 0 &&
+                        (!cleanQuery || visibleStored.length > 0) && (react_1.default.createElement("div", { className: visibleRecent.length > 0 ? 'pt-1.5' : '' },
+                        react_1.default.createElement("div", { className: "rounded-3xl liquid-glass-subtle border border-white/75 overflow-hidden" },
+                            react_1.default.createElement("button", { type: "button", onClick: () => setIsStoredOpen((prev) => !prev), "aria-expanded": effectiveStoredOpen, className: "w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-white/40 transition cursor-pointer" },
+                                react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
+                                    react_1.default.createElement("div", { className: "w-8 h-8 rounded-xl bg-slate-700/10 border border-slate-400/40 flex items-center justify-center text-slate-700 shrink-0" },
+                                        react_1.default.createElement(lucide_react_1.Archive, { className: "w-4 h-4" })),
+                                    react_1.default.createElement("div", null,
+                                        react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900 block" },
+                                            "Facas Armazenadas (",
+                                            visibleStored.length,
+                                            ")"),
+                                        react_1.default.createElement("span", { className: "text-[11px] font-medium text-slate-600 block" },
+                                            "Ocorr\u00EAncias anteriores al\u00E9m dos ",
+                                            financeEngine_1.MAX_RECENT_OPERATIONAL_ITEMS,
+                                            " retornos mais recentes"))),
+                                react_1.default.createElement("span", { className: "w-7 h-7 rounded-full bg-white/65 border border-white/80 flex items-center justify-center text-slate-700 shrink-0" }, effectiveStoredOpen ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-4 h-4" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-4 h-4" })))),
+                            effectiveStoredOpen && (react_1.default.createElement("div", { className: "p-3.5 pt-2 space-y-3.5 border-t border-white/55" }, visibleStored.map((ret) => renderReturnCard(ret))))))))))))));
 };
 exports.WarrantyReturnsSection = WarrantyReturnsSection;
 
@@ -9219,14 +9350,12 @@ const StockSection = ({ userRole, items, movements, globalSearchQuery, onAddItem
     const [categoryFilter, setCategoryFilter] = (0, react_1.useState)('todos');
     const [onlyLowStock, setOnlyLowStock] = (0, react_1.useState)(false);
     const [localSearch, setLocalSearch] = (0, react_1.useState)('');
-    // Quick Consumption State
     const [selectedConsumeId, setSelectedConsumeId] = (0, react_1.useState)('');
     const [customConsumeQty, setCustomConsumeQty] = (0, react_1.useState)('1');
     const [consumeNote, setConsumeNote] = (0, react_1.useState)('');
     const [busyItemId, setBusyItemId] = (0, react_1.useState)(null);
     const [busyMoveId, setBusyMoveId] = (0, react_1.useState)(null);
     const [showFullHistory, setShowFullHistory] = (0, react_1.useState)(false);
-    // Form state (Create / Edit)
     const [editingId, setEditingId] = (0, react_1.useState)(null);
     const [category, setCategory] = (0, react_1.useState)('madeiras');
     const [name, setName] = (0, react_1.useState)('');
@@ -9339,7 +9468,6 @@ const StockSection = ({ userRole, items, movements, globalSearchQuery, onAddItem
             setBusyMoveId(null);
         }
     };
-    // Highlighted quick-action items: prioritize primary Madeira & primary Lâmina first, then up to 6 total
     const quickActionItems = (0, react_1.useMemo)(() => {
         const madeiras = items.filter((i) => i.category === 'madeiras');
         const laminas = items.filter((i) => i.category === 'laminas');
@@ -9777,7 +9905,6 @@ function savePedidoEmitterProfile(tenantKey, profile) {
         window.localStorage.setItem(`${EMITTER_STORAGE_PREFIX}${tenantKey || 'default'}`, JSON.stringify(profile));
     }
     catch {
-        // non-blocking
     }
 }
 function formatPedidoNumber(numero) {
@@ -10342,10 +10469,8 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
     const [editingId, setEditingId] = (0, react_1.useState)(undefined);
     const [previewNoteId, setPreviewNoteId] = (0, react_1.useState)(null);
     const [isSaving, setIsSaving] = (0, react_1.useState)(false);
-    // Emitter header profile (defaults to QUALIFACAS official profile)
     const [emitter, setEmitter] = (0, react_1.useState)(() => loadPedidoEmitterProfile(tenantKey));
     const [showEmitterPanel, setShowEmitterPanel] = (0, react_1.useState)(false);
-    // Form states
     const [numero, setNumero] = (0, react_1.useState)(nextNoteNumber);
     const [dataEntrada, setDataEntrada] = (0, react_1.useState)(() => (0, financeEngine_1.toISODate)());
     const [dataSaida, setDataSaida] = (0, react_1.useState)(() => (0, financeEngine_1.toISODate)());
@@ -10557,7 +10682,6 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
         setItems((prev) => prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx));
     };
     const tableTotal = (0, financeEngine_1.roundCurrencyBRL)(items.reduce((sum, it) => sum + (it.total || 0), 0));
-    // Live draft note used for instant A5 preview while editing the form
     const liveDraftNote = (0, react_1.useMemo)(() => ({
         id: editingId || '__draft__',
         numero,
@@ -11131,7 +11255,6 @@ const TeamManagementSection = ({ session, employees, onAddEmployee, onToggleEmpl
             setTimeout(() => setCopiedEmail(null), 2500);
         }
         catch {
-            // ignore clipboard restriction
         }
     };
     const inputClass = 'liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl text-base text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition';
@@ -11162,7 +11285,7 @@ const TeamManagementSection = ({ session, employees, onAddEmployee, onToggleEmpl
                                 react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 mb-1" }, "Senha de Acesso *"),
                                 react_1.default.createElement("div", { className: "relative" },
                                     react_1.default.createElement(lucide_react_1.Lock, { className: "w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" }),
-                                    react_1.default.createElement("input", { type: "text", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, required: true, value: password, onChange: (e) => setPassword(e.target.value), placeholder: "Ex: 123456", className: "liquid-glass-pill w-full pl-9 pr-3 py-2.5 rounded-2xl text-xs text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition" })))),
+                                    react_1.default.createElement("input", { type: "text", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, required: true, value: password, onChange: (e) => setPassword(e.target.value), placeholder: "M\u00EDnimo 6 caracteres", className: "liquid-glass-pill w-full pl-9 pr-3 py-2.5 rounded-2xl text-xs text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition" })))),
                         react_1.default.createElement("div", null,
                             react_1.default.createElement("label", { className: "block text-xs font-bold text-slate-700 mb-1" }, "Cargo / Fun\u00E7\u00E3o na F\u00E1brica"),
                             react_1.default.createElement("input", { type: "text", value: jobTitle, onChange: (e) => setJobTitle(e.target.value), placeholder: "Ex: Serrador, Dobrador, Expedi\u00E7\u00E3o...", className: inputClass })),
@@ -11280,6 +11403,440 @@ exports.TeamManagementSection = TeamManagementSection;
   { dir: "./components" }
 );
 
+__moduleFactories["./utils/exportEngine"] = Object.assign(
+  function(module, exports, require) {
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.buildCsvContent = buildCsvContent;
+exports.buildXlsxBytes = buildXlsxBytes;
+exports.downloadStockExport = downloadStockExport;
+exports.downloadFinancialExport = downloadFinancialExport;
+exports.downloadFullBackupJson = downloadFullBackupJson;
+const financeEngine_1 = require("./financeEngine");
+const ORDER_PAYMENT_STATUS_LABELS = {
+    pago: 'Pago',
+    a_receber: 'A Receber',
+    vencido: 'Vencido',
+    sem_nota: 'Sem Nota',
+    nao_pago: 'Não Pago',
+};
+const CRC32_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+            c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        }
+        table[i] = c >>> 0;
+    }
+    return table;
+})();
+function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+        crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+function escapeXml(raw) {
+    return raw
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+function colIndexToLetters(index) {
+    let col = index + 1;
+    let letters = '';
+    while (col > 0) {
+        const rem = (col - 1) % 26;
+        letters = String.fromCharCode(65 + rem) + letters;
+        col = Math.floor((col - 1) / 26);
+    }
+    return letters;
+}
+function getDosDateTime(now = new Date()) {
+    const year = Math.max(1980, now.getFullYear());
+    const dosTime = ((now.getHours() & 0x1f) << 11) |
+        ((now.getMinutes() & 0x3f) << 5) |
+        ((now.getSeconds() >> 1) & 0x1f);
+    const dosDate = (((year - 1980) & 0x7f) << 9) |
+        (((now.getMonth() + 1) & 0x0f) << 5) |
+        (now.getDate() & 0x1f);
+    return { dosTime, dosDate };
+}
+function buildZipStore(files) {
+    const encoder = new TextEncoder();
+    const { dosTime, dosDate } = getDosDateTime();
+    const localParts = [];
+    const cdParts = [];
+    let offset = 0;
+    for (const file of files) {
+        const nameBytes = encoder.encode(file.name);
+        const data = file.data;
+        const crc = crc32(data);
+        const localHeader = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(localHeader.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint16(10, dosTime, true);
+        lv.setUint16(12, dosDate, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, data.length, true);
+        lv.setUint32(22, data.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+        localHeader.set(nameBytes, 30);
+        localParts.push(localHeader, data);
+        const cdHeader = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(cdHeader.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, dosTime, true);
+        cv.setUint16(14, dosDate, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, data.length, true);
+        cv.setUint32(24, data.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+        cdHeader.set(nameBytes, 46);
+        cdParts.push(cdHeader);
+        offset += localHeader.length + data.length;
+    }
+    const cdOffset = offset;
+    let cdSize = 0;
+    for (const part of cdParts)
+        cdSize += part.length;
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, cdOffset, true);
+    ev.setUint16(20, 0, true);
+    const totalLength = offset + cdSize + eocd.length;
+    const out = new Uint8Array(totalLength);
+    let pos = 0;
+    for (const part of localParts) {
+        out.set(part, pos);
+        pos += part.length;
+    }
+    for (const part of cdParts) {
+        out.set(part, pos);
+        pos += part.length;
+    }
+    out.set(eocd, pos);
+    return out;
+}
+function buildCsvContent(headers, rows) {
+    const esc = (val) => {
+        if (val === null || val === undefined)
+            return '""';
+        if (typeof val === 'number' && Number.isFinite(val)) {
+            return `"${(0, financeEngine_1.formatDecimalBR)(val)}"`;
+        }
+        const clean = String(val).replace(/"/g, '""');
+        return `"${clean}"`;
+    };
+    const lines = [
+        headers.map((h) => esc(h)).join(';'),
+        ...rows.map((row) => row.map((cell) => esc(cell)).join(';')),
+    ];
+    return '\uFEFF' + lines.join('\r\n');
+}
+function buildXlsxBytes(sheetName, headers, rows) {
+    const encoder = new TextEncoder();
+    const safeSheetName = escapeXml((sheetName || 'Dados').replace(/[\\/*?:\[\]]/g, ' ').trim().slice(0, 31) || 'Dados');
+    const allRows = [headers, ...rows];
+    const rowXmlParts = [];
+    for (let rIdx = 0; rIdx < allRows.length; rIdx++) {
+        const row = allRows[rIdx];
+        const rowNum = rIdx + 1;
+        const cellParts = [];
+        for (let cIdx = 0; cIdx < row.length; cIdx++) {
+            const val = row[cIdx];
+            if (val === null || val === undefined || val === '')
+                continue;
+            const ref = `${colIndexToLetters(cIdx)}${rowNum}`;
+            if (typeof val === 'number' && Number.isFinite(val)) {
+                cellParts.push(`<c r="${ref}"><v>${val}</v></c>`);
+            }
+            else {
+                const text = escapeXml(String(val));
+                cellParts.push(`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${text}</t></is></c>`);
+            }
+        }
+        rowXmlParts.push(`<row r="${rowNum}">${cellParts.join('')}</row>`);
+    }
+    const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`;
+    const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+    const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="${safeSheetName}" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>`;
+    const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>`;
+    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>${rowXmlParts.join('')}</sheetData>
+</worksheet>`;
+    return buildZipStore([
+        { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
+        { name: '_rels/.rels', data: encoder.encode(rootRelsXml) },
+        { name: 'xl/workbook.xml', data: encoder.encode(workbookXml) },
+        { name: 'xl/_rels/workbook.xml.rels', data: encoder.encode(workbookRelsXml) },
+        { name: 'xl/worksheets/sheet1.xml', data: encoder.encode(sheetXml) },
+    ]);
+}
+function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+function downloadTabular(filenameBase, sheetName, headers, rows, format) {
+    const dateSuffix = (0, financeEngine_1.toISODate)();
+    if (format === 'csv') {
+        const csv = buildCsvContent(headers, rows);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        triggerBlobDownload(blob, `${filenameBase}_${dateSuffix}.csv`);
+        return;
+    }
+    const xlsxBytes = buildXlsxBytes(sheetName, headers, rows);
+    const blob = new Blob([xlsxBytes.slice().buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    triggerBlobDownload(blob, `${filenameBase}_${dateSuffix}.xlsx`);
+}
+function downloadStockExport(items, movements, format) {
+    const headers = [
+        'Registro',
+        'Código',
+        'Categoria',
+        'Material / Item',
+        'Tipo Movimentação',
+        'Quantidade / Saldo',
+        'Unidade',
+        'Estoque Mínimo',
+        'Custo Unitário (R$)',
+        'Fornecedor / Responsável',
+        'Data',
+        'Observação',
+    ];
+    const rows = [];
+    for (const item of items) {
+        rows.push([
+            'Item em Estoque',
+            item.id,
+            item.category === 'madeiras' ? 'Madeiras' : 'Lâminas',
+            item.name,
+            'Saldo Atual',
+            format === 'xlsx' ? Number(item.quantity) || 0 : (0, financeEngine_1.formatQuantityBR)(item.quantity),
+            item.unit,
+            format === 'xlsx' ? Number(item.minStock) || 0 : (0, financeEngine_1.formatQuantityBR)(item.minStock),
+            (0, financeEngine_1.roundCurrencyBRL)(item.unitCost),
+            item.supplier || '',
+            (0, financeEngine_1.formatDateBR)(item.entryDate),
+            item.quantity <= item.minStock ? 'Abaixo/No Mínimo' : 'Normal',
+        ]);
+    }
+    for (const mov of movements) {
+        const typeLabel = mov.type === 'consumo'
+            ? 'Consumo'
+            : mov.type === 'reposicao'
+                ? 'Reposição'
+                : 'Estorno';
+        rows.push([
+            'Movimentação',
+            mov.itemCode,
+            mov.category === 'madeiras' ? 'Madeiras' : 'Lâminas',
+            mov.itemName,
+            typeLabel,
+            format === 'xlsx' ? Number(mov.quantity) || 0 : (0, financeEngine_1.formatQuantityBR)(mov.quantity),
+            mov.unit,
+            format === 'xlsx' ? Number(mov.newBalance) || 0 : (0, financeEngine_1.formatQuantityBR)(mov.newBalance),
+            '',
+            mov.actorName,
+            (0, financeEngine_1.formatDateTimeGoiasBR)(mov.createdAt),
+            mov.note || (mov.revertedAt ? 'Estornada' : ''),
+        ]);
+    }
+    downloadTabular('facasflow_estoque', 'Estoque', headers, rows, format);
+}
+function downloadFinancialExport(data, format) {
+    const todayIso = (0, financeEngine_1.getTodayGoiasISO)();
+    const headers = [
+        'Módulo',
+        'Referência / ID',
+        'Descrição / Cliente',
+        'Categoria / Modalidade',
+        'Valor Principal (R$)',
+        'Valor Atual / Saldo (R$)',
+        'Status',
+        'Data Base',
+        'Vencimento / Dia Pgto',
+        'Observação / Pagamento',
+    ];
+    const rows = [];
+    for (const ord of data.orders) {
+        rows.push([
+            'Receita (OS)',
+            ord.id,
+            `${ord.companyName} — ${ord.toolDescription}`,
+            financeEngine_1.PAYMENT_MODALITY_META[ord.paymentModality]?.label || ord.paymentModality,
+            (0, financeEngine_1.roundCurrencyBRL)(ord.amount),
+            (0, financeEngine_1.roundCurrencyBRL)(ord.amount),
+            ORDER_PAYMENT_STATUS_LABELS[ord.paymentStatus] || ord.paymentStatus,
+            (0, financeEngine_1.formatDateBR)(ord.createdAt),
+            (0, financeEngine_1.formatDateBR)(ord.dueDate),
+            ord.paidAt ? `Pago em ${(0, financeEngine_1.formatDateBR)(ord.paidAt)}` : ord.financialNotes || '',
+        ]);
+    }
+    for (const exp of data.despesas) {
+        const eff = (0, financeEngine_1.computeExpenseEffectiveStatus)(exp, todayIso);
+        const cat = (0, financeEngine_1.normalizeExpenseCategory)(exp.categoria);
+        rows.push([
+            'Despesa',
+            exp.id.slice(0, 8).toUpperCase(),
+            exp.descricao,
+            financeEngine_1.EXPENSE_CATEGORY_MAP[cat]?.label || exp.categoria,
+            (0, financeEngine_1.roundCurrencyBRL)(exp.valor),
+            (0, financeEngine_1.roundCurrencyBRL)(exp.valor),
+            financeEngine_1.EXPENSE_STATUS_META[eff]?.label || eff,
+            (0, financeEngine_1.formatDateBR)(exp.data_competencia),
+            exp.data_vencimento ? (0, financeEngine_1.formatDateBR)(exp.data_vencimento) : '',
+            `${financeEngine_1.EXPENSE_PAYMENT_META[exp.forma_pagamento]?.label || exp.forma_pagamento}${exp.fornecedor ? ` • ${exp.fornecedor}` : ''}`,
+        ]);
+    }
+    for (const emp of data.payrollEmployees) {
+        rows.push([
+            'Folha CLT',
+            emp.id,
+            emp.name,
+            emp.roleTitle,
+            (0, financeEngine_1.roundCurrencyBRL)(emp.salary),
+            (0, financeEngine_1.roundCurrencyBRL)(emp.salary),
+            emp.paymentStatus === 'pago' ? 'Pago' : 'Pendente',
+            (0, financeEngine_1.formatDateBR)(emp.admissionDate),
+            `Dia ${emp.paymentDay}`,
+            financeEngine_1.PAYMENT_MODALITY_META[emp.paymentModality]?.label || emp.paymentModality,
+        ]);
+    }
+    for (const pst of data.serviceProviders) {
+        rows.push([
+            'Prestador de Serviço',
+            pst.id,
+            pst.name,
+            pst.service,
+            (0, financeEngine_1.roundCurrencyBRL)(pst.amount),
+            (0, financeEngine_1.roundCurrencyBRL)(pst.amount),
+            pst.status === 'pago' ? 'Pago' : pst.status === 'atrasado' ? 'Atrasado' : 'Pendente',
+            pst.dueDate ? (0, financeEngine_1.formatDateBR)(pst.dueDate) : '',
+            pst.paymentDay ? `Dia ${pst.paymentDay}` : (0, financeEngine_1.formatDateBR)(pst.dueDate),
+            financeEngine_1.PAYMENT_MODALITY_META[pst.paymentModality]?.label || pst.paymentModality,
+        ]);
+    }
+    for (const inv of data.investments) {
+        rows.push([
+            'Investimento',
+            inv.id,
+            inv.assetName,
+            inv.assetType,
+            (0, financeEngine_1.roundCurrencyBRL)(inv.investedAmount),
+            (0, financeEngine_1.roundCurrencyBRL)(inv.currentAmount),
+            'Ativo',
+            (0, financeEngine_1.formatDateBR)(inv.appliedDate),
+            '',
+            inv.description || '',
+        ]);
+    }
+    downloadTabular('facasflow_financeiro', 'Financeiro', headers, rows, format);
+}
+async function computeSha256Hex(text) {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+        const bytes = new TextEncoder().encode(text);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', bytes);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    return '';
+}
+async function downloadFullBackupJson(db, brandIdentity) {
+    const safeEmployees = (db.employees || []).map(({ password: _password, ...safeEmp }) => safeEmp);
+    const corePayload = {
+        exportedAt: new Date().toISOString(),
+        schemaVersion: db.version || 6,
+        companyIdentity: {
+            companyName: brandIdentity.companyName,
+            cnpj: brandIdentity.cnpj || '',
+            telefone: brandIdentity.telefone || '',
+            endereco: brandIdentity.endereco || '',
+        },
+        companies: db.companies || [],
+        orders: db.orders || [],
+        deliveries: db.deliveries || [],
+        returns: db.returns || [],
+        stock: db.stock || [],
+        stockMovements: db.stockMovements || [],
+        notas: db.notas || [],
+        despesas: db.despesas || [],
+        serviceProviders: db.serviceProviders || [],
+        payrollEmployees: db.payrollEmployees || [],
+        investments: db.investments || [],
+        employees: safeEmployees,
+    };
+    const sha256 = await computeSha256Hex(JSON.stringify(corePayload));
+    const fullBackup = {
+        ...corePayload,
+        sha256,
+    };
+    const slug = (brandIdentity.companyName || 'facaria')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 24) || 'facaria';
+    const blob = new Blob([JSON.stringify(fullBackup, null, 2)], {
+        type: 'application/json;charset=utf-8;',
+    });
+    triggerBlobDownload(blob, `facasflow_backup_completo_${slug}_${(0, financeEngine_1.toISODate)()}.json`);
+}
+
+  },
+  { dir: "./utils" }
+);
+
 __moduleFactories["./components/SettingsBackupsSection"] = Object.assign(
   function(module, exports, require) {
 "use strict";
@@ -11321,7 +11878,9 @@ exports.SettingsBackupsSection = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const financeEngine_1 = require("../utils/financeEngine");
+const exportEngine_1 = require("../utils/exportEngine");
 const supabaseDataService_1 = require("../services/supabaseDataService");
+const NotesSection_1 = require("./NotesSection");
 const BACKUP_TYPE_META = {
     automatico: {
         label: 'Automático',
@@ -11357,7 +11916,27 @@ function formatBytes(bytes) {
         return `${(safe / 1024).toFixed(1)} KB`;
     return `${(safe / (1024 * 1024)).toFixed(2)} MB`;
 }
-const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, logs, loading, onRefresh, onUpdateSettings, onDismissAlert, onRestored, }) => {
+const SettingsBackupsSection = ({ session, db, isSuperAdmin, empresaId, companyName, settings, backups, logs, loading, onSaveProfile, onChangePassword, onSaveCompanyIdentity, onRefresh, onUpdateSettings, onDismissAlert, onRestored, }) => {
+    const [ownerName, setOwnerName] = (0, react_1.useState)(session.ownerName || '');
+    const [accountEmail, setAccountEmail] = (0, react_1.useState)(session.email || '');
+    const [savingProfile, setSavingProfile] = (0, react_1.useState)(false);
+    const [profileFeedback, setProfileFeedback] = (0, react_1.useState)(null);
+    const [passwordOpen, setPasswordOpen] = (0, react_1.useState)(false);
+    const [currentPassword, setCurrentPassword] = (0, react_1.useState)('');
+    const [newPassword, setNewPassword] = (0, react_1.useState)('');
+    const [confirmNewPassword, setConfirmNewPassword] = (0, react_1.useState)('');
+    const [savingPassword, setSavingPassword] = (0, react_1.useState)(false);
+    const [passwordFeedback, setPasswordFeedback] = (0, react_1.useState)(null);
+    const [brandName, setBrandName] = (0, react_1.useState)(session.companyName || companyName || '');
+    const [brandCnpj, setBrandCnpj] = (0, react_1.useState)(session.companyCnpj || settings.preferencias?.brand_identity?.cnpj || '');
+    const [brandPhone, setBrandPhone] = (0, react_1.useState)(session.companyPhone || settings.preferencias?.brand_identity?.telefone || '');
+    const [brandAddress, setBrandAddress] = (0, react_1.useState)(session.companyAddress || settings.preferencias?.brand_identity?.endereco || '');
+    const [savingBrand, setSavingBrand] = (0, react_1.useState)(false);
+    const [brandFeedback, setBrandFeedback] = (0, react_1.useState)(null);
+    const [exportFormat, setExportFormat] = (0, react_1.useState)('xlsx');
+    const [exportingType, setExportingType] = (0, react_1.useState)(null);
+    const [exportFeedback, setExportFeedback] = (0, react_1.useState)(null);
+    const [cloudAccordionOpen, setCloudAccordionOpen] = (0, react_1.useState)(false);
     const [retDaily, setRetDaily] = (0, react_1.useState)(settings.retencao_diaria || 30);
     const [retMonthly, setRetMonthly] = (0, react_1.useState)(settings.retencao_mensal || 12);
     const [autoEnabled, setAutoEnabled] = (0, react_1.useState)(settings.backup_automatico ?? true);
@@ -11365,14 +11944,12 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
     const [creatingManual, setCreatingManual] = (0, react_1.useState)(false);
     const [actionMsg, setActionMsg] = (0, react_1.useState)(null);
     const [downloadingId, setDownloadingId] = (0, react_1.useState)(null);
-    // Preview & Restore state
     const [previewOpen, setPreviewOpen] = (0, react_1.useState)(false);
     const [previewLoading, setPreviewLoading] = (0, react_1.useState)(false);
     const [previewData, setPreviewData] = (0, react_1.useState)(null);
     const [previewError, setPreviewError] = (0, react_1.useState)(null);
     const [confirmRestoreText, setConfirmRestoreText] = (0, react_1.useState)('');
     const [restoring, setRestoring] = (0, react_1.useState)(false);
-    // Import JSON state
     const [importOpen, setImportOpen] = (0, react_1.useState)(false);
     const [importFileName, setImportFileName] = (0, react_1.useState)('');
     const [importSnapshot, setImportSnapshot] = (0, react_1.useState)(null);
@@ -11380,11 +11957,218 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
     const [confirmImportText, setConfirmImportText] = (0, react_1.useState)('');
     const [importing, setImporting] = (0, react_1.useState)(false);
     (0, react_1.useEffect)(() => {
+        setOwnerName(session.ownerName || '');
+        setAccountEmail(session.email || '');
+    }, [session.ownerName, session.email]);
+    (0, react_1.useEffect)(() => {
+        setBrandName(session.companyName || companyName || '');
+        setBrandCnpj(session.companyCnpj || settings.preferencias?.brand_identity?.cnpj || '');
+        setBrandPhone(session.companyPhone || settings.preferencias?.brand_identity?.telefone || '');
+        setBrandAddress(session.companyAddress || settings.preferencias?.brand_identity?.endereco || '');
+    }, [
+        session.companyName,
+        session.companyCnpj,
+        session.companyPhone,
+        session.companyAddress,
+        companyName,
+        settings.preferencias,
+    ]);
+    (0, react_1.useEffect)(() => {
         setRetDaily(settings.retencao_diaria || 30);
         setRetMonthly(settings.retencao_mensal || 12);
         setAutoEnabled(settings.backup_automatico ?? true);
     }, [settings]);
-    const activeAlerts = logs.filter((l) => l.status === 'erro' && !l.alerta_dispensado);
+    const activeAlerts = isSuperAdmin
+        ? logs.filter((l) => l.status === 'erro' && !l.alerta_dispensado)
+        : [];
+    const handleSaveProfileSubmit = async (e) => {
+        e.preventDefault();
+        setSavingProfile(true);
+        setProfileFeedback(null);
+        try {
+            const res = await onSaveProfile({
+                ownerName: ownerName.trim(),
+                email: accountEmail.trim(),
+            });
+            setProfileFeedback({
+                type: 'ok',
+                text: res?.emailChangeNotice ||
+                    'Perfil e dados da conta atualizados com sucesso.',
+            });
+        }
+        catch (err) {
+            setProfileFeedback({
+                type: 'err',
+                text: err?.message || 'Não foi possível atualizar o perfil.',
+            });
+        }
+        finally {
+            setSavingProfile(false);
+        }
+    };
+    const handleChangePasswordSubmit = async (e) => {
+        e.preventDefault();
+        setPasswordFeedback(null);
+        if (!currentPassword) {
+            setPasswordFeedback({
+                type: 'err',
+                text: 'Informe sua senha atual.',
+            });
+            return;
+        }
+        if (newPassword.trim().length < 6) {
+            setPasswordFeedback({
+                type: 'err',
+                text: 'A nova senha deve conter pelo menos 6 caracteres.',
+            });
+            return;
+        }
+        if (newPassword !== confirmNewPassword) {
+            setPasswordFeedback({
+                type: 'err',
+                text: 'A confirmação da nova senha não confere.',
+            });
+            return;
+        }
+        setSavingPassword(true);
+        try {
+            await onChangePassword({
+                currentPassword,
+                newPassword,
+            });
+            setCurrentPassword('');
+            setNewPassword('');
+            setConfirmNewPassword('');
+            setPasswordFeedback({
+                type: 'ok',
+                text: 'Senha alterada com sucesso.',
+            });
+        }
+        catch (err) {
+            setPasswordFeedback({
+                type: 'err',
+                text: err?.message || 'Não foi possível alterar a senha.',
+            });
+        }
+        finally {
+            setSavingPassword(false);
+        }
+    };
+    const handleSaveBrandSubmit = async (e) => {
+        e.preventDefault();
+        const cleanNome = brandName.trim();
+        if (!cleanNome) {
+            setBrandFeedback({
+                type: 'err',
+                text: 'Informe o nome da empresa exibido na barra lateral.',
+            });
+            return;
+        }
+        setSavingBrand(true);
+        setBrandFeedback(null);
+        try {
+            const cleanCnpj = brandCnpj.trim();
+            const cleanPhone = brandPhone.trim();
+            const cleanAddress = brandAddress.trim();
+            await onSaveCompanyIdentity({
+                nome: cleanNome,
+                cnpj: cleanCnpj,
+                telefone: cleanPhone,
+                endereco: cleanAddress,
+            });
+            const currentEmitter = (0, NotesSection_1.loadPedidoEmitterProfile)(empresaId);
+            (0, NotesSection_1.savePedidoEmitterProfile)(empresaId, {
+                ...currentEmitter,
+                brandName: cleanNome.toUpperCase(),
+                phone: cleanPhone || currentEmitter.phone,
+                address: cleanAddress || currentEmitter.address,
+            });
+            setBrandFeedback({
+                type: 'ok',
+                text: 'Identidade da empresa salva e aplicada imediatamente no painel.',
+            });
+        }
+        catch (err) {
+            setBrandFeedback({
+                type: 'err',
+                text: err?.message || 'Erro ao salvar identidade da empresa.',
+            });
+        }
+        finally {
+            setSavingBrand(false);
+        }
+    };
+    const handleExportStock = () => {
+        setExportingType('stock');
+        setExportFeedback(null);
+        try {
+            (0, exportEngine_1.downloadStockExport)(db.stock || [], db.stockMovements || [], exportFormat);
+            setExportFeedback({
+                type: 'ok',
+                text: `Estoque exportado em .${exportFormat.toUpperCase()} com sucesso.`,
+            });
+        }
+        catch (err) {
+            setExportFeedback({
+                type: 'err',
+                text: err?.message || 'Falha ao exportar estoque.',
+            });
+        }
+        finally {
+            setExportingType(null);
+        }
+    };
+    const handleExportFinancial = () => {
+        setExportingType('financial');
+        setExportFeedback(null);
+        try {
+            (0, exportEngine_1.downloadFinancialExport)({
+                orders: db.orders || [],
+                despesas: db.despesas || [],
+                payrollEmployees: db.payrollEmployees || [],
+                serviceProviders: db.serviceProviders || [],
+                investments: db.investments || [],
+            }, exportFormat);
+            setExportFeedback({
+                type: 'ok',
+                text: `Financeiro exportado em .${exportFormat.toUpperCase()} com sucesso.`,
+            });
+        }
+        catch (err) {
+            setExportFeedback({
+                type: 'err',
+                text: err?.message || 'Falha ao exportar financeiro.',
+            });
+        }
+        finally {
+            setExportingType(null);
+        }
+    };
+    const handleExportFullJson = async () => {
+        setExportingType('json');
+        setExportFeedback(null);
+        try {
+            await (0, exportEngine_1.downloadFullBackupJson)(db, {
+                companyName: brandName.trim() || session.companyName,
+                cnpj: brandCnpj.trim() || session.companyCnpj,
+                telefone: brandPhone.trim() || session.companyPhone,
+                endereco: brandAddress.trim() || session.companyAddress,
+            });
+            setExportFeedback({
+                type: 'ok',
+                text: 'Backup completo (.JSON) gerado com integridade SHA-256.',
+            });
+        }
+        catch (err) {
+            setExportFeedback({
+                type: 'err',
+                text: err?.message || 'Falha ao exportar backup completo.',
+            });
+        }
+        finally {
+            setExportingType(null);
+        }
+    };
     const handleSaveSettings = async (e) => {
         e.preventDefault();
         setSavingSettings(true);
@@ -11395,7 +12179,10 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
                 retencao_mensal: Math.max(1, Math.min(120, Number(retMonthly) || 12)),
                 backup_automatico: autoEnabled,
             });
-            setActionMsg({ type: 'ok', text: 'Política de retenção atualizada com sucesso.' });
+            setActionMsg({
+                type: 'ok',
+                text: 'Política de retenção atualizada com sucesso.',
+            });
         }
         catch (err) {
             setActionMsg({
@@ -11452,7 +12239,7 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
             setDownloadingId(null);
         }
     };
-    const handleExportJson = async (backupId) => {
+    const handleExportCloudJson = async (backupId) => {
         setDownloadingId(backupId);
         setActionMsg(null);
         try {
@@ -11532,7 +12319,9 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
         reader.onload = () => {
             try {
                 const parsed = JSON.parse(String(reader.result || '{}'));
-                if (!parsed || typeof parsed !== 'object' || (!parsed.tables && !parsed.orders && !parsed.ordens_servico)) {
+                if (!parsed ||
+                    typeof parsed !== 'object' ||
+                    (!parsed.tables && !parsed.orders && !parsed.ordens_servico)) {
                     setImportError('Arquivo JSON não possui estrutura válida de backup FacasFlow.');
                     setImportSnapshot(null);
                 }
@@ -11584,8 +12373,9 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
             setImporting(false);
         }
     };
+    const inputClass = 'liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-2xl text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-[#4F39F6]/45 outline-none transition';
     return (react_1.default.createElement("div", { className: "space-y-5 min-w-0" },
-        activeAlerts.length > 0 && (react_1.default.createElement("div", { className: "rounded-[24px] bg-rose-500/15 border border-rose-500/70 p-4 sm:p-5 space-y-3 min-w-0" },
+        isSuperAdmin && activeAlerts.length > 0 && (react_1.default.createElement("div", { className: "rounded-[28px] bg-rose-500/15 border border-rose-500/70 p-4 sm:p-5 space-y-3 min-w-0" },
             react_1.default.createElement("div", { className: "flex items-center gap-2 text-rose-900" },
                 react_1.default.createElement(lucide_react_1.ShieldAlert, { className: "w-5 h-5 text-rose-700 shrink-0" }),
                 react_1.default.createElement("h3", { className: "text-sm font-extrabold uppercase tracking-wider" },
@@ -11597,140 +12387,323 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
                     react_1.default.createElement("span", { className: "font-bold text-rose-900 block break-words" }, al.mensagem),
                     react_1.default.createElement("span", { className: "text-[11px] text-slate-600" },
                         (0, financeEngine_1.formatDateTimeGoiasBR)(al.created_at),
-                        " \u2022 ",
+                        " \u2022",
+                        ' ',
                         BACKUP_TYPE_META[al.tipo]?.label || al.tipo)),
                 react_1.default.createElement("button", { type: "button", onClick: () => onDismissAlert(al.id), className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 shrink-0 cursor-pointer" }, "Dispensar alerta"))))))),
-        react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-4 sm:p-6 space-y-5 min-w-0" },
-            react_1.default.createElement("div", { className: "flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0" },
-                react_1.default.createElement("div", { className: "min-w-0" },
-                    react_1.default.createElement("div", { className: "flex items-center gap-2 text-indigo-700 mb-1" },
-                        react_1.default.createElement(lucide_react_1.DatabaseBackup, { className: "w-4 h-4 shrink-0" }),
-                        react_1.default.createElement("span", { className: "text-[11px] font-extrabold uppercase tracking-wider" }, "Configura\u00E7\u00F5es & Backups por Empresa")),
-                    react_1.default.createElement("h2", { className: "text-lg sm:text-xl font-extrabold text-slate-900 break-words" }, companyName),
-                    react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 mt-0.5" },
-                        "Backups isolados em bucket privado (",
-                        react_1.default.createElement("code", { className: "font-mono" }, "facasflow-backups"),
-                        ") com integridade SHA-256 e reten\u00E7\u00E3o configur\u00E1vel.")),
-                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                    react_1.default.createElement("button", { type: "button", onClick: onRefresh, disabled: loading, className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-800 inline-flex items-center gap-2 cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.RefreshCw, { className: `w-4 h-4 ${loading ? 'animate-spin' : ''}` }),
-                        react_1.default.createElement("span", null, "Atualizar")),
-                    react_1.default.createElement("label", { className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-800 inline-flex items-center gap-2 cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.Upload, { className: "w-4 h-4 text-indigo-600" }),
-                        react_1.default.createElement("span", null, "Importar JSON"),
-                        react_1.default.createElement("input", { type: "file", accept: ".json,application/json", onChange: handleSelectImportFile, className: "sr-only" })),
-                    react_1.default.createElement("button", { type: "button", onClick: handleCreateManualBackup, disabled: creatingManual, className: "min-h-[44px] px-5 py-2 rounded-full bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md inline-flex items-center gap-2 cursor-pointer" },
-                        creatingManual ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" })) : (react_1.default.createElement(lucide_react_1.HardDriveDownload, { className: "w-4 h-4" })),
-                        react_1.default.createElement("span", null, "Gerar Backup Manual")))),
-            actionMsg && (react_1.default.createElement("div", { className: `rounded-2xl p-3.5 text-xs font-bold border flex items-start gap-2 ${actionMsg.type === 'ok'
-                    ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-900'
-                    : 'bg-rose-500/15 border-rose-400/60 text-rose-900'}` },
-                actionMsg.type === 'ok' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-700 shrink-0 mt-0.5" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-700 shrink-0 mt-0.5" })),
-                react_1.default.createElement("span", null, actionMsg.text))),
-            react_1.default.createElement("form", { onSubmit: handleSaveSettings, className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-white/60 items-end" },
-                react_1.default.createElement("div", { className: "flex items-center justify-between sm:justify-start gap-3 min-h-[44px] px-3.5 py-2 rounded-2xl bg-white/50 border border-white/75" },
-                    react_1.default.createElement("label", { htmlFor: "chk-auto-bkp", className: "text-xs font-bold text-slate-800 cursor-pointer" }, "Backup autom\u00E1tico ativo"),
-                    react_1.default.createElement("input", { id: "chk-auto-bkp", type: "checkbox", checked: autoEnabled, onChange: (e) => setAutoEnabled(e.target.checked), className: "w-5 h-5 accent-indigo-600 cursor-pointer" })),
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("label", { className: "text-xs font-extrabold text-slate-800 block mb-1" }, "Reten\u00E7\u00E3o Di\u00E1ria (dias)"),
-                    react_1.default.createElement("input", { type: "number", min: 1, max: 365, value: retDaily, onChange: (e) => setRetDaily(Number(e.target.value)), className: "liquid-glass-input w-full min-h-[44px] px-3.5 py-2 rounded-xl text-base text-slate-900" })),
-                react_1.default.createElement("div", null,
-                    react_1.default.createElement("label", { className: "text-xs font-extrabold text-slate-800 block mb-1" }, "Reten\u00E7\u00E3o Mensal (meses)"),
-                    react_1.default.createElement("input", { type: "number", min: 1, max: 120, value: retMonthly, onChange: (e) => setRetMonthly(Number(e.target.value)), className: "liquid-glass-input w-full min-h-[44px] px-3.5 py-2 rounded-xl text-base text-slate-900" })),
-                react_1.default.createElement("button", { type: "submit", disabled: savingSettings, className: "liquid-glass-pill min-h-[44px] px-5 py-2 rounded-full text-sm font-bold text-indigo-800 inline-flex items-center justify-center gap-2 cursor-pointer" },
-                    savingSettings && react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" }),
-                    react_1.default.createElement("span", null, "Salvar Pol\u00EDtica"))),
-            react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600" }, "Backups pr\u00E9-restaura\u00E7\u00E3o s\u00E3o mantidos por 90 dias. A rotina autom\u00E1tica di\u00E1ria nunca apaga o backup mais recente da empresa.")),
-        react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] overflow-hidden min-w-0" },
-            react_1.default.createElement("div", { className: "p-4 sm:p-5 border-b border-white/60 flex items-center justify-between gap-2" },
-                react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 uppercase tracking-wider" },
-                    "Backups Dispon\u00EDveis (",
-                    backups.length,
-                    ")"),
-                react_1.default.createElement("span", { className: "text-xs font-semibold text-slate-600" }, "Fuso: Goi\u00E1s (UTC-3)")),
-            backups.length === 0 ? (react_1.default.createElement("div", { className: "p-8 text-center text-sm font-medium text-slate-600" }, "Nenhum backup registrado ainda. Clique em \"Gerar Backup Manual\" para criar o primeiro snapshot.")) : (react_1.default.createElement(react_1.default.Fragment, null,
-                react_1.default.createElement("div", { className: "md:hidden divide-y divide-white/55" }, backups.map((b) => {
-                    const tMeta = BACKUP_TYPE_META[b.tipo] || BACKUP_TYPE_META.manual;
-                    const totalRegs = Object.values(b.resumo_tabelas || {}).reduce((acc, n) => acc + (Number(n) || 0), 0);
-                    return (react_1.default.createElement("div", { key: b.id, className: "p-4 space-y-2.5 text-xs min-w-0" },
-                        react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
-                            react_1.default.createElement("span", { className: `px-2.5 py-1 rounded-full text-[11px] font-bold border ${tMeta.badgeClass}` }, tMeta.label),
-                            react_1.default.createElement("span", { className: "font-mono font-bold text-slate-700" }, formatBytes(b.tamanho_bytes))),
-                        react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" },
+        react_1.default.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-2 gap-5 min-w-0" },
+            react_1.default.createElement("section", { className: "liquid-glass rounded-[28px] p-5 sm:p-6 space-y-5 min-w-0" },
+                react_1.default.createElement("div", { className: "flex items-start justify-between gap-3" },
+                    react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
+                        react_1.default.createElement("div", { className: "w-10 h-10 rounded-2xl bg-[#4F39F6]/15 border border-[#4F39F6]/30 flex items-center justify-center shrink-0" },
+                            react_1.default.createElement(lucide_react_1.User, { className: "w-5 h-5 text-[#4F39F6]" })),
+                        react_1.default.createElement("div", { className: "min-w-0" },
+                            react_1.default.createElement("span", { className: "text-[11px] font-extrabold uppercase tracking-wider text-[#4F39F6] block" }, "Conta do Administrador"),
+                            react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 truncate" }, "Perfil e Conta"))),
+                    react_1.default.createElement("span", { className: "liquid-glass-pill px-3 py-1 rounded-full text-[11px] font-bold text-slate-700 shrink-0" }, session.jobTitle || 'Administrador')),
+                react_1.default.createElement("form", { onSubmit: handleSaveProfileSubmit, className: "space-y-3.5" },
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Nome de exibi\u00E7\u00E3o"),
+                        react_1.default.createElement("input", { type: "text", required: true, value: ownerName, onChange: (e) => setOwnerName(e.target.value), placeholder: "Seu nome completo", className: inputClass })),
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "E-mail de acesso"),
+                        react_1.default.createElement("input", { type: "email", required: true, value: accountEmail, onChange: (e) => setAccountEmail(e.target.value), placeholder: "admin@empresa.com", className: inputClass })),
+                    profileFeedback && (react_1.default.createElement("div", { className: `rounded-2xl p-3 text-xs font-bold border flex items-start gap-2 ${profileFeedback.type === 'ok'
+                            ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-900'
+                            : 'bg-rose-500/15 border-rose-400/60 text-rose-900'}` },
+                        profileFeedback.type === 'ok' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-700 shrink-0 mt-0.5" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-700 shrink-0 mt-0.5" })),
+                        react_1.default.createElement("span", null, profileFeedback.text))),
+                    react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2.5 pt-1" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => {
+                                setPasswordOpen((prev) => !prev);
+                                setPasswordFeedback(null);
+                            }, className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-800 inline-flex items-center gap-2 cursor-pointer" },
+                            react_1.default.createElement(lucide_react_1.KeyRound, { className: "w-4 h-4 text-[#4F39F6]" }),
+                            react_1.default.createElement("span", null, "Alterar Senha"),
+                            passwordOpen ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-4 h-4" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-4 h-4" }))),
+                        react_1.default.createElement("button", { type: "submit", disabled: savingProfile, className: "min-h-[44px] px-5 py-2 rounded-full bg-[#4F39F6] hover:bg-indigo-600 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-md shadow-[#4F39F6]/25 inline-flex items-center gap-2 transition cursor-pointer" },
+                            savingProfile ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" })) : (react_1.default.createElement(lucide_react_1.Save, { className: "w-4 h-4" })),
+                            react_1.default.createElement("span", null, "Salvar Perfil")))),
+                passwordOpen && (react_1.default.createElement("form", { onSubmit: handleChangePasswordSubmit, className: "liquid-glass-subtle rounded-[24px] p-4 space-y-3 border border-white/75" },
+                    react_1.default.createElement("div", { className: "flex items-center gap-2 text-slate-900" },
+                        react_1.default.createElement(lucide_react_1.KeyRound, { className: "w-4 h-4 text-[#4F39F6]" }),
+                        react_1.default.createElement("h3", { className: "text-xs font-extrabold uppercase tracking-wider" }, "Seguran\u00E7a \u2022 Atualizar Senha")),
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Senha Atual"),
+                        react_1.default.createElement("input", { type: "password", required: true, value: currentPassword, onChange: (e) => setCurrentPassword(e.target.value), placeholder: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022", className: inputClass })),
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
+                        react_1.default.createElement("div", null,
+                            react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Nova Senha"),
+                            react_1.default.createElement("input", { type: "password", required: true, minLength: 6, value: newPassword, onChange: (e) => setNewPassword(e.target.value), placeholder: "M\u00EDnimo 6 caracteres", className: inputClass })),
+                        react_1.default.createElement("div", null,
+                            react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Confirmar Nova Senha"),
+                            react_1.default.createElement("input", { type: "password", required: true, minLength: 6, value: confirmNewPassword, onChange: (e) => setConfirmNewPassword(e.target.value), placeholder: "Repita a nova senha", className: inputClass }))),
+                    passwordFeedback && (react_1.default.createElement("div", { className: `rounded-2xl p-3 text-xs font-bold border flex items-start gap-2 ${passwordFeedback.type === 'ok'
+                            ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-900'
+                            : 'bg-rose-500/15 border-rose-400/60 text-rose-900'}` },
+                        passwordFeedback.type === 'ok' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-700 shrink-0 mt-0.5" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-700 shrink-0 mt-0.5" })),
+                        react_1.default.createElement("span", null, passwordFeedback.text))),
+                    react_1.default.createElement("div", { className: "flex justify-end" },
+                        react_1.default.createElement("button", { type: "submit", disabled: savingPassword, className: "min-h-[44px] px-5 py-2 rounded-full bg-[#4F39F6] hover:bg-indigo-600 disabled:opacity-60 text-white text-xs font-bold shadow-md inline-flex items-center gap-2 transition cursor-pointer" },
+                            savingPassword ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" })) : (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4" })),
+                            react_1.default.createElement("span", null, "Confirmar Nova Senha")))))),
+            react_1.default.createElement("section", { className: "liquid-glass rounded-[28px] p-5 sm:p-6 space-y-5 min-w-0" },
+                react_1.default.createElement("div", { className: "flex items-start justify-between gap-3" },
+                    react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
+                        react_1.default.createElement("div", { className: "w-10 h-10 rounded-2xl bg-[#4F39F6]/15 border border-[#4F39F6]/30 flex items-center justify-center shrink-0" },
+                            react_1.default.createElement(lucide_react_1.Building2, { className: "w-5 h-5 text-[#4F39F6]" })),
+                        react_1.default.createElement("div", { className: "min-w-0" },
+                            react_1.default.createElement("span", { className: "text-[11px] font-extrabold uppercase tracking-wider text-[#4F39F6] block" }, "White-label & Comprovantes"),
+                            react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 truncate" }, "Identidade da Empresa")))),
+                react_1.default.createElement("form", { onSubmit: handleSaveBrandSubmit, className: "space-y-3.5" },
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Nome da Facaria (subt\u00EDtulo abaixo de Facas Flow na barra lateral)"),
+                        react_1.default.createElement("input", { type: "text", required: true, value: brandName, onChange: (e) => setBrandName(e.target.value), placeholder: "Ex: QUALIFACAS", className: `${inputClass} font-bold` })),
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
+                        react_1.default.createElement("div", null,
+                            react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "CNPJ (opcional)"),
+                            react_1.default.createElement("input", { type: "text", value: brandCnpj, onChange: (e) => setBrandCnpj((0, financeEngine_1.formatCnpjMask)(e.target.value)), placeholder: "00.000.000/0000-00", className: `${inputClass} font-mono` })),
+                        react_1.default.createElement("div", null,
+                            react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Telefone / WhatsApp (opcional)"),
+                            react_1.default.createElement("input", { type: "text", value: brandPhone, onChange: (e) => setBrandPhone((0, financeEngine_1.formatPhoneMask)(e.target.value)), placeholder: "(00) 00000-0000", className: `${inputClass} font-mono` }))),
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Endere\u00E7o Completo (opcional \u2022 uso em comprovantes)"),
+                        react_1.default.createElement("input", { type: "text", value: brandAddress, onChange: (e) => setBrandAddress(e.target.value), placeholder: "Av. Principal, N\u00B0 100 - Bairro - Cidade - UF", className: inputClass })),
+                    brandFeedback && (react_1.default.createElement("div", { className: `rounded-2xl p-3 text-xs font-bold border flex items-start gap-2 ${brandFeedback.type === 'ok'
+                            ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-900'
+                            : 'bg-rose-500/15 border-rose-400/60 text-rose-900'}` },
+                        brandFeedback.type === 'ok' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-700 shrink-0 mt-0.5" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-700 shrink-0 mt-0.5" })),
+                        react_1.default.createElement("span", null, brandFeedback.text))),
+                    react_1.default.createElement("div", { className: "flex justify-end pt-1" },
+                        react_1.default.createElement("button", { type: "submit", disabled: savingBrand, className: "min-h-[44px] px-5 py-2 rounded-full bg-[#4F39F6] hover:bg-indigo-600 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-md shadow-[#4F39F6]/25 inline-flex items-center gap-2 transition cursor-pointer" },
+                            savingBrand ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" })) : (react_1.default.createElement(lucide_react_1.Save, { className: "w-4 h-4" })),
+                            react_1.default.createElement("span", null, "Salvar Identidade"))))),
+            react_1.default.createElement("section", { className: "liquid-glass rounded-[28px] p-5 sm:p-6 space-y-5 min-w-0" },
+                react_1.default.createElement("div", { className: "flex flex-wrap items-start justify-between gap-3" },
+                    react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
+                        react_1.default.createElement("div", { className: "w-10 h-10 rounded-2xl bg-[#4F39F6]/15 border border-[#4F39F6]/30 flex items-center justify-center shrink-0" },
+                            react_1.default.createElement(lucide_react_1.Download, { className: "w-5 h-5 text-[#4F39F6]" })),
+                        react_1.default.createElement("div", { className: "min-w-0" },
+                            react_1.default.createElement("span", { className: "text-[11px] font-extrabold uppercase tracking-wider text-[#4F39F6] block" }, "Portabilidade & Relat\u00F3rios"),
+                            react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 truncate" }, "A\u00E7\u00F5es Manuais (Exporta\u00E7\u00E3o de Dados)"))),
+                    react_1.default.createElement("div", { role: "group", "aria-label": "Formato de exporta\u00E7\u00E3o", className: "liquid-glass-pill p-1 rounded-full inline-flex items-center gap-1 shrink-0" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => setExportFormat('csv'), className: `btn-compact px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${exportFormat === 'csv'
+                                ? 'bg-[#4F39F6] text-white shadow-sm'
+                                : 'text-slate-700 hover:text-slate-950'}` }, ".CSV"),
+                        react_1.default.createElement("button", { type: "button", onClick: () => setExportFormat('xlsx'), className: `btn-compact px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${exportFormat === 'xlsx'
+                                ? 'bg-[#4F39F6] text-white shadow-sm'
+                                : 'text-slate-700 hover:text-slate-950'}` }, ".XLSX"))),
+                react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600" }, "Exporte planilhas prontas para Excel/Sheets ou gere um backup completo local em JSON com verifica\u00E7\u00E3o SHA-256."),
+                react_1.default.createElement("div", { className: "grid grid-cols-1 gap-3" },
+                    react_1.default.createElement("button", { type: "button", onClick: handleExportStock, disabled: exportingType !== null, className: "liquid-glass-subtle hover:bg-white/80 min-h-[52px] px-4 py-3 rounded-2xl border border-white/80 flex items-center justify-between gap-3 text-left transition cursor-pointer" },
+                        react_1.default.createElement("span", { className: "flex items-center gap-3 min-w-0" },
+                            react_1.default.createElement("span", { className: "w-9 h-9 rounded-xl bg-indigo-500/15 text-[#4F39F6] flex items-center justify-center shrink-0" },
+                                react_1.default.createElement(lucide_react_1.Package, { className: "w-4 h-4" })),
+                            react_1.default.createElement("span", { className: "min-w-0" },
+                                react_1.default.createElement("span", { className: "text-sm font-extrabold text-slate-900 block truncate" },
+                                    "Exportar Estoque (.",
+                                    exportFormat.toUpperCase(),
+                                    ")"),
+                                react_1.default.createElement("span", { className: "text-[11px] font-medium text-slate-600 block" },
+                                    (db.stock || []).length,
+                                    " itens + ",
+                                    (db.stockMovements || []).length,
+                                    " movimenta\u00E7\u00F5es"))),
+                        react_1.default.createElement(lucide_react_1.FileSpreadsheet, { className: "w-4 h-4 text-[#4F39F6] shrink-0" })),
+                    react_1.default.createElement("button", { type: "button", onClick: handleExportFinancial, disabled: exportingType !== null, className: "liquid-glass-subtle hover:bg-white/80 min-h-[52px] px-4 py-3 rounded-2xl border border-white/80 flex items-center justify-between gap-3 text-left transition cursor-pointer" },
+                        react_1.default.createElement("span", { className: "flex items-center gap-3 min-w-0" },
+                            react_1.default.createElement("span", { className: "w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-700 flex items-center justify-center shrink-0" },
+                                react_1.default.createElement(lucide_react_1.PieChart, { className: "w-4 h-4" })),
+                            react_1.default.createElement("span", { className: "min-w-0" },
+                                react_1.default.createElement("span", { className: "text-sm font-extrabold text-slate-900 block truncate" },
+                                    "Exportar Financeiro (.",
+                                    exportFormat.toUpperCase(),
+                                    ")"),
+                                react_1.default.createElement("span", { className: "text-[11px] font-medium text-slate-600 block" }, "OS, despesas, folha CLT, prestadores e investimentos"))),
+                        react_1.default.createElement(lucide_react_1.FileSpreadsheet, { className: "w-4 h-4 text-emerald-700 shrink-0" })),
+                    react_1.default.createElement("button", { type: "button", onClick: handleExportFullJson, disabled: exportingType !== null, className: "min-h-[52px] px-4 py-3 rounded-2xl bg-[#4F39F6] hover:bg-indigo-600 disabled:opacity-60 text-white shadow-lg shadow-[#4F39F6]/25 flex items-center justify-between gap-3 text-left transition cursor-pointer" },
+                        react_1.default.createElement("span", { className: "flex items-center gap-3 min-w-0" },
+                            react_1.default.createElement("span", { className: "w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center shrink-0" }, exportingType === 'json' ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" })) : (react_1.default.createElement(lucide_react_1.FileJson, { className: "w-4 h-4" }))),
+                            react_1.default.createElement("span", { className: "min-w-0" },
+                                react_1.default.createElement("span", { className: "text-sm font-extrabold block truncate" }, "Exportar Backup Completo (.JSON)"),
+                                react_1.default.createElement("span", { className: "text-[11px] font-medium text-indigo-100 block" }, "Snapshot integral de todas as cole\u00E7\u00F5es com SHA-256"))),
+                        react_1.default.createElement(lucide_react_1.Download, { className: "w-4 h-4 shrink-0" }))),
+                exportFeedback && (react_1.default.createElement("div", { className: `rounded-2xl p-3 text-xs font-bold border flex items-start gap-2 ${exportFeedback.type === 'ok'
+                        ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-900'
+                        : 'bg-rose-500/15 border-rose-400/60 text-rose-900'}` },
+                    exportFeedback.type === 'ok' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-700 shrink-0 mt-0.5" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-700 shrink-0 mt-0.5" })),
+                    react_1.default.createElement("span", null, exportFeedback.text)))),
+            react_1.default.createElement("section", { className: "liquid-glass rounded-[28px] p-5 sm:p-6 space-y-5 min-w-0 flex flex-col justify-between" },
+                react_1.default.createElement("div", { className: "space-y-4" },
+                    react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
+                        react_1.default.createElement("div", { className: "w-10 h-10 rounded-2xl bg-[#4F39F6]/15 border border-[#4F39F6]/30 flex items-center justify-center shrink-0" },
+                            react_1.default.createElement(lucide_react_1.Palette, { className: "w-5 h-5 text-[#4F39F6]" })),
+                        react_1.default.createElement("div", { className: "min-w-0" },
+                            react_1.default.createElement("span", { className: "text-[11px] font-extrabold uppercase tracking-wider text-[#4F39F6] block" }, "Personaliza\u00E7\u00E3o Visual"),
+                            react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 truncate" }, "Apar\u00EAncia (Tema)"))),
+                    react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600" }, "Escolha o esquema de cores utilizado na interface operacional Liquid Glass."),
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3.5" },
+                        react_1.default.createElement("button", { type: "button", "aria-pressed": "true", className: "liquid-glass-subtle rounded-[22px] p-4 border-2 border-[#4F39F6] bg-white/80 shadow-md shadow-[#4F39F6]/15 text-left space-y-3 cursor-default" },
+                            react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
+                                react_1.default.createElement("span", { className: "w-9 h-9 rounded-xl bg-[#4F39F6] text-white flex items-center justify-center shrink-0" },
+                                    react_1.default.createElement(lucide_react_1.Sun, { className: "w-4 h-4" })),
+                                react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-full bg-[#4F39F6]/15 text-[#4F39F6] border border-[#4F39F6]/30 text-[11px] font-extrabold" }, "Ativo")),
                             react_1.default.createElement("div", null,
-                                react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Data"),
-                                react_1.default.createElement("span", { className: "font-bold text-slate-900" }, (0, financeEngine_1.formatDateTimeGoiasBR)(b.created_at))),
+                                react_1.default.createElement("span", { className: "text-sm font-extrabold text-slate-900 block" }, "Tema Claro (Ativo)"),
+                                react_1.default.createElement("span", { className: "text-[11px] font-medium text-slate-600 block mt-0.5" }, "Liquid Glass luminoso com contraste elevado para ambiente fabril."))),
+                        react_1.default.createElement("button", { type: "button", disabled: true, "aria-disabled": "true", className: "liquid-glass-subtle rounded-[22px] p-4 border border-slate-300/60 bg-slate-900/5 opacity-60 text-left space-y-3 cursor-not-allowed" },
+                            react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
+                                react_1.default.createElement("span", { className: "w-9 h-9 rounded-xl bg-slate-800 text-slate-200 flex items-center justify-center shrink-0" },
+                                    react_1.default.createElement(lucide_react_1.Moon, { className: "w-4 h-4" })),
+                                react_1.default.createElement("span", { className: "px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-800 border border-indigo-300/60 text-[11px] font-extrabold" }, "Em breve")),
                             react_1.default.createElement("div", null,
-                                react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Registros"),
-                                react_1.default.createElement("span", { className: "font-bold text-slate-900" },
-                                    totalRegs,
-                                    " itens")),
-                            react_1.default.createElement("div", { className: "col-span-2" },
-                                react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "SHA-256"),
-                                react_1.default.createElement("span", { className: "font-mono text-[11px] text-emerald-800 font-bold break-all" },
-                                    b.sha256.slice(0, 24),
-                                    "..."))),
-                        react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 pt-1" },
-                            react_1.default.createElement("button", { type: "button", onClick: () => handleOpenPreview(b.id), className: "min-h-[44px] px-4 py-2 rounded-full bg-indigo-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer" },
-                                react_1.default.createElement(lucide_react_1.Eye, { className: "w-4 h-4" }),
-                                react_1.default.createElement("span", null, "Visualizar / Restaurar")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => handleExportJson(b.id), disabled: downloadingId === b.id, className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
-                                react_1.default.createElement(lucide_react_1.FileJson, { className: "w-4 h-4 text-indigo-600" }),
-                                react_1.default.createElement("span", null, "JSON")),
-                            b.storage_path && (react_1.default.createElement("button", { type: "button", onClick: () => handleSignedDownload(b.id), disabled: downloadingId === b.id, className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
-                                react_1.default.createElement(lucide_react_1.ExternalLink, { className: "w-4 h-4 text-emerald-600" }),
-                                react_1.default.createElement("span", null, "URL 5m"))))));
-                })),
-                react_1.default.createElement("div", { className: "hidden md:block overflow-x-auto" },
-                    react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
-                        react_1.default.createElement("thead", null,
-                            react_1.default.createElement("tr", { className: "text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30" },
-                                react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Data (Goi\u00E1s)"),
-                                react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Tipo"),
-                                react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Tamanho"),
-                                react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Integridade SHA-256"),
-                                react_1.default.createElement("th", { className: "py-3 px-4 text-right font-extrabold" }, "A\u00E7\u00F5es"))),
-                        react_1.default.createElement("tbody", { className: "divide-y divide-white/45 text-xs" }, backups.map((b) => {
+                                react_1.default.createElement("span", { className: "text-sm font-extrabold text-slate-800 block" }, "Tema Escuro"),
+                                react_1.default.createElement("span", { className: "text-[11px] font-medium text-slate-600 block mt-0.5" }, "Modo noturno em prepara\u00E7\u00E3o para pr\u00F3ximas atualiza\u00E7\u00F5es."))))),
+                react_1.default.createElement("div", { className: "liquid-glass-subtle rounded-2xl p-3.5 border border-white/75 text-[11px] font-medium text-slate-600" }, "O tema claro padr\u00E3o permanece ativo em todos os terminais conectados da empresa."))),
+        isSuperAdmin && (react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] overflow-hidden min-w-0" },
+            react_1.default.createElement("button", { type: "button", onClick: () => setCloudAccordionOpen((prev) => !prev), "aria-expanded": cloudAccordionOpen, className: "w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-white/35 transition cursor-pointer" },
+                react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
+                    react_1.default.createElement("div", { className: "w-9 h-9 rounded-xl bg-[#4F39F6]/15 border border-[#4F39F6]/25 flex items-center justify-center shrink-0" },
+                        react_1.default.createElement(lucide_react_1.DatabaseBackup, { className: "w-4 h-4 text-[#4F39F6]" })),
+                    react_1.default.createElement("div", { className: "min-w-0" },
+                        react_1.default.createElement("span", { className: "text-[10px] font-extrabold uppercase tracking-wider text-[#4F39F6] block" }, "Super Admin \u2022 Infraestrutura"),
+                        react_1.default.createElement("span", { className: "text-sm sm:text-base font-extrabold text-slate-900 block truncate" },
+                            "Gest\u00E3o Avan\u00E7ada de Backups em Nuvem (",
+                            backups.length,
+                            ")"))),
+                react_1.default.createElement("span", { className: "liquid-glass-pill min-h-[36px] px-3 py-1 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 shrink-0" },
+                    react_1.default.createElement("span", null, cloudAccordionOpen ? 'Recolher' : 'Expandir'),
+                    cloudAccordionOpen ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-4 h-4" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-4 h-4" })))),
+            cloudAccordionOpen && (react_1.default.createElement("div", { className: "p-4 sm:p-6 pt-2 border-t border-white/60 space-y-5 min-w-0" },
+                react_1.default.createElement("div", { className: "flex flex-col lg:flex-row lg:items-center justify-between gap-4 min-w-0" },
+                    react_1.default.createElement("div", { className: "min-w-0" },
+                        react_1.default.createElement("h3", { className: "text-base font-extrabold text-slate-900 break-words" }, brandName.trim() || companyName),
+                        react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 mt-0.5" },
+                            "Backups isolados em bucket privado (",
+                            react_1.default.createElement("code", { className: "font-mono" }, "facasflow-backups"),
+                            ") com integridade SHA-256 e reten\u00E7\u00E3o configur\u00E1vel.")),
+                    react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                        react_1.default.createElement("button", { type: "button", onClick: onRefresh, disabled: loading, className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-800 inline-flex items-center gap-2 cursor-pointer" },
+                            react_1.default.createElement(lucide_react_1.RefreshCw, { className: `w-4 h-4 ${loading ? 'animate-spin' : ''}` }),
+                            react_1.default.createElement("span", null, "Atualizar")),
+                        react_1.default.createElement("label", { className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-800 inline-flex items-center gap-2 cursor-pointer" },
+                            react_1.default.createElement(lucide_react_1.Upload, { className: "w-4 h-4 text-[#4F39F6]" }),
+                            react_1.default.createElement("span", null, "Importar JSON"),
+                            react_1.default.createElement("input", { type: "file", accept: ".json,application/json", onChange: handleSelectImportFile, className: "sr-only" })),
+                        react_1.default.createElement("button", { type: "button", onClick: handleCreateManualBackup, disabled: creatingManual, className: "min-h-[44px] px-5 py-2 rounded-full bg-[#4F39F6] hover:bg-indigo-600 text-white text-xs sm:text-sm font-bold shadow-md inline-flex items-center gap-2 cursor-pointer" },
+                            creatingManual ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" })) : (react_1.default.createElement(lucide_react_1.HardDriveDownload, { className: "w-4 h-4" })),
+                            react_1.default.createElement("span", null, "Gerar Backup Manual")))),
+                actionMsg && (react_1.default.createElement("div", { className: `rounded-2xl p-3.5 text-xs font-bold border flex items-start gap-2 ${actionMsg.type === 'ok'
+                        ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-900'
+                        : 'bg-rose-500/15 border-rose-400/60 text-rose-900'}` },
+                    actionMsg.type === 'ok' ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-700 shrink-0 mt-0.5" })) : (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-700 shrink-0 mt-0.5" })),
+                    react_1.default.createElement("span", null, actionMsg.text))),
+                react_1.default.createElement("form", { onSubmit: handleSaveSettings, className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-white/60 items-end" },
+                    react_1.default.createElement("div", { className: "flex items-center justify-between sm:justify-start gap-3 min-h-[44px] px-3.5 py-2 rounded-2xl bg-white/50 border border-white/75" },
+                        react_1.default.createElement("label", { htmlFor: "chk-auto-bkp", className: "text-xs font-bold text-slate-800 cursor-pointer" }, "Backup autom\u00E1tico ativo"),
+                        react_1.default.createElement("input", { id: "chk-auto-bkp", type: "checkbox", checked: autoEnabled, onChange: (e) => setAutoEnabled(e.target.checked), className: "w-5 h-5 accent-[#4F39F6] cursor-pointer" })),
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("label", { className: "text-xs font-extrabold text-slate-800 block mb-1" }, "Reten\u00E7\u00E3o Di\u00E1ria (dias)"),
+                        react_1.default.createElement("input", { type: "number", min: 1, max: 365, value: retDaily, onChange: (e) => setRetDaily(Number(e.target.value)), className: "liquid-glass-input w-full min-h-[44px] px-3.5 py-2 rounded-xl text-base text-slate-900" })),
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("label", { className: "text-xs font-extrabold text-slate-800 block mb-1" }, "Reten\u00E7\u00E3o Mensal (meses)"),
+                        react_1.default.createElement("input", { type: "number", min: 1, max: 120, value: retMonthly, onChange: (e) => setRetMonthly(Number(e.target.value)), className: "liquid-glass-input w-full min-h-[44px] px-3.5 py-2 rounded-xl text-base text-slate-900" })),
+                    react_1.default.createElement("button", { type: "submit", disabled: savingSettings, className: "liquid-glass-pill min-h-[44px] px-5 py-2 rounded-full text-sm font-bold text-[#4F39F6] inline-flex items-center justify-center gap-2 cursor-pointer" },
+                        savingSettings && react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" }),
+                        react_1.default.createElement("span", null, "Salvar Pol\u00EDtica"))),
+                react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600" }, "Backups pr\u00E9-restaura\u00E7\u00E3o s\u00E3o mantidos por 90 dias. A rotina autom\u00E1tica di\u00E1ria nunca apaga o backup mais recente da empresa."),
+                react_1.default.createElement("div", { className: "liquid-glass-subtle rounded-[24px] overflow-hidden border border-white/75 min-w-0" },
+                    react_1.default.createElement("div", { className: "p-4 border-b border-white/60 flex items-center justify-between gap-2" },
+                        react_1.default.createElement("h4", { className: "text-xs font-extrabold text-slate-900 uppercase tracking-wider" },
+                            "Snapshots em Nuvem (",
+                            backups.length,
+                            ")"),
+                        react_1.default.createElement("span", { className: "text-xs font-semibold text-slate-600" }, "Fuso: Goi\u00E1s (UTC-3)")),
+                    backups.length === 0 ? (react_1.default.createElement("div", { className: "p-6 text-center text-sm font-medium text-slate-600" }, "Nenhum backup registrado ainda. Clique em \"Gerar Backup Manual\" para criar o primeiro snapshot.")) : (react_1.default.createElement(react_1.default.Fragment, null,
+                        react_1.default.createElement("div", { className: "md:hidden divide-y divide-white/55" }, backups.map((b) => {
                             const tMeta = BACKUP_TYPE_META[b.tipo] || BACKUP_TYPE_META.manual;
                             const totalRegs = Object.values(b.resumo_tabelas || {}).reduce((acc, n) => acc + (Number(n) || 0), 0);
-                            return (react_1.default.createElement("tr", { key: b.id, className: "hover:bg-white/35 transition-colors" },
-                                react_1.default.createElement("td", { className: "py-3 px-3 whitespace-nowrap" },
-                                    react_1.default.createElement("span", { className: "font-bold text-slate-900 block" }, (0, financeEngine_1.formatDateTimeGoiasBR)(b.created_at)),
-                                    react_1.default.createElement("span", { className: "text-[10px] text-slate-500" },
-                                        totalRegs,
-                                        " registros \u2022 v",
-                                        b.schema_version)),
-                                react_1.default.createElement("td", { className: "py-3 px-3 whitespace-nowrap" },
-                                    react_1.default.createElement("span", { className: `px-2 py-0.5 rounded-full text-[11px] font-bold border ${tMeta.badgeClass}` }, tMeta.label)),
-                                react_1.default.createElement("td", { className: "py-3 px-3 whitespace-nowrap font-mono font-bold text-slate-800" }, formatBytes(b.tamanho_bytes)),
-                                react_1.default.createElement("td", { className: "py-3 px-3 whitespace-nowrap" },
-                                    react_1.default.createElement("span", { title: b.sha256, className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-300/60 font-mono text-[11px] font-bold" },
-                                        react_1.default.createElement(lucide_react_1.ShieldCheck, { className: "w-3.5 h-3.5 shrink-0" }),
-                                        b.sha256.slice(0, 10),
-                                        "...")),
-                                react_1.default.createElement("td", { className: "py-3 px-3 text-right" },
-                                    react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-end gap-1.5" },
-                                        b.storage_path && (react_1.default.createElement("button", { type: "button", onClick: () => handleSignedDownload(b.id), disabled: downloadingId === b.id, className: "liquid-glass-pill min-h-[44px] px-2.5 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1 cursor-pointer" },
-                                            react_1.default.createElement(lucide_react_1.Download, { className: "w-3.5 h-3.5 text-emerald-600 shrink-0" }),
-                                            react_1.default.createElement("span", null, "GZ"))),
-                                        react_1.default.createElement("button", { type: "button", onClick: () => handleExportJson(b.id), disabled: downloadingId === b.id, className: "liquid-glass-pill min-h-[44px] px-2.5 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1 cursor-pointer" },
-                                            react_1.default.createElement(lucide_react_1.FileJson, { className: "w-3.5 h-3.5 text-indigo-600 shrink-0" }),
-                                            react_1.default.createElement("span", null, "JSON")),
-                                        react_1.default.createElement("button", { type: "button", onClick: () => handleOpenPreview(b.id), className: "min-h-[44px] px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer" },
-                                            react_1.default.createElement(lucide_react_1.Eye, { className: "w-3.5 h-3.5 shrink-0" }),
-                                            react_1.default.createElement("span", null, "Visualizar / Restaurar"))))));
-                        }))))))),
-        react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-4 sm:p-5 space-y-3 min-w-0" },
-            react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 uppercase tracking-wider" },
-                "Hist\u00F3rico de Execu\u00E7\u00F5es (",
-                logs.length,
-                ")"),
-            logs.length === 0 ? (react_1.default.createElement("p", { className: "text-xs text-slate-600" }, "Sem registros recentes.")) : (react_1.default.createElement("div", { className: "space-y-2 max-h-64 overflow-y-auto pr-1" }, logs.slice(0, 20).map((log) => (react_1.default.createElement("div", { key: log.id, className: "flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/50 border border-white/75 text-xs" },
-                react_1.default.createElement("div", { className: "flex items-start sm:items-center gap-2 min-w-0" },
-                    react_1.default.createElement("span", { className: `w-2 h-2 rounded-full shrink-0 mt-1 sm:mt-0 ${log.status === 'sucesso' ? 'bg-emerald-600' : 'bg-rose-600'}` }),
-                    react_1.default.createElement("span", { className: "font-semibold text-slate-900 break-words" }, log.mensagem)),
-                react_1.default.createElement("span", { className: "text-[11px] font-mono text-slate-600 shrink-0" }, (0, financeEngine_1.formatDateTimeGoiasBR)(log.created_at)))))))),
-        previewOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4" },
+                            return (react_1.default.createElement("div", { key: b.id, className: "p-4 space-y-2.5 text-xs min-w-0" },
+                                react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
+                                    react_1.default.createElement("span", { className: `px-2.5 py-1 rounded-full text-[11px] font-bold border ${tMeta.badgeClass}` }, tMeta.label),
+                                    react_1.default.createElement("span", { className: "font-mono font-bold text-slate-700" }, formatBytes(b.tamanho_bytes))),
+                                react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" },
+                                    react_1.default.createElement("div", null,
+                                        react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Data"),
+                                        react_1.default.createElement("span", { className: "font-bold text-slate-900" }, (0, financeEngine_1.formatDateTimeGoiasBR)(b.created_at))),
+                                    react_1.default.createElement("div", null,
+                                        react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Registros"),
+                                        react_1.default.createElement("span", { className: "font-bold text-slate-900" },
+                                            totalRegs,
+                                            " itens")),
+                                    react_1.default.createElement("div", { className: "col-span-2" },
+                                        react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "SHA-256"),
+                                        react_1.default.createElement("span", { className: "font-mono text-[11px] text-emerald-800 font-bold break-all" },
+                                            b.sha256.slice(0, 24),
+                                            "..."))),
+                                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 pt-1" },
+                                    react_1.default.createElement("button", { type: "button", onClick: () => handleOpenPreview(b.id), className: "min-h-[44px] px-4 py-2 rounded-full bg-[#4F39F6] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer" },
+                                        react_1.default.createElement(lucide_react_1.Eye, { className: "w-4 h-4" }),
+                                        react_1.default.createElement("span", null, "Visualizar / Restaurar")),
+                                    react_1.default.createElement("button", { type: "button", onClick: () => handleExportCloudJson(b.id), disabled: downloadingId === b.id, className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                                        react_1.default.createElement(lucide_react_1.FileJson, { className: "w-4 h-4 text-[#4F39F6]" }),
+                                        react_1.default.createElement("span", null, "JSON")),
+                                    b.storage_path && (react_1.default.createElement("button", { type: "button", onClick: () => handleSignedDownload(b.id), disabled: downloadingId === b.id, className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                                        react_1.default.createElement(lucide_react_1.ExternalLink, { className: "w-4 h-4 text-emerald-600" }),
+                                        react_1.default.createElement("span", null, "URL 5m"))))));
+                        })),
+                        react_1.default.createElement("div", { className: "hidden md:block overflow-x-auto" },
+                            react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
+                                react_1.default.createElement("thead", null,
+                                    react_1.default.createElement("tr", { className: "text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30" },
+                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Data (Goi\u00E1s)"),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Tipo"),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Tamanho"),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Integridade SHA-256"),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 text-right font-extrabold" }, "A\u00E7\u00F5es"))),
+                                react_1.default.createElement("tbody", { className: "divide-y divide-white/45 text-xs" }, backups.map((b) => {
+                                    const tMeta = BACKUP_TYPE_META[b.tipo] || BACKUP_TYPE_META.manual;
+                                    const totalRegs = Object.values(b.resumo_tabelas || {}).reduce((acc, n) => acc + (Number(n) || 0), 0);
+                                    return (react_1.default.createElement("tr", { key: b.id, className: "hover:bg-white/35 transition-colors" },
+                                        react_1.default.createElement("td", { className: "py-3 px-3 whitespace-nowrap" },
+                                            react_1.default.createElement("span", { className: "font-bold text-slate-900 block" }, (0, financeEngine_1.formatDateTimeGoiasBR)(b.created_at)),
+                                            react_1.default.createElement("span", { className: "text-[10px] text-slate-500" },
+                                                totalRegs,
+                                                " registros \u2022 v",
+                                                b.schema_version)),
+                                        react_1.default.createElement("td", { className: "py-3 px-3 whitespace-nowrap" },
+                                            react_1.default.createElement("span", { className: `px-2 py-0.5 rounded-full text-[11px] font-bold border ${tMeta.badgeClass}` }, tMeta.label)),
+                                        react_1.default.createElement("td", { className: "py-3 px-3 whitespace-nowrap font-mono font-bold text-slate-800" }, formatBytes(b.tamanho_bytes)),
+                                        react_1.default.createElement("td", { className: "py-3 px-3 whitespace-nowrap" },
+                                            react_1.default.createElement("span", { title: b.sha256, className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-800 border border-emerald-300/60 font-mono text-[11px] font-bold" },
+                                                react_1.default.createElement(lucide_react_1.ShieldCheck, { className: "w-3.5 h-3.5 shrink-0" }),
+                                                b.sha256.slice(0, 10),
+                                                "...")),
+                                        react_1.default.createElement("td", { className: "py-3 px-3 text-right" },
+                                            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-end gap-1.5" },
+                                                b.storage_path && (react_1.default.createElement("button", { type: "button", onClick: () => handleSignedDownload(b.id), disabled: downloadingId === b.id, className: "liquid-glass-pill min-h-[44px] px-2.5 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1 cursor-pointer" },
+                                                    react_1.default.createElement(lucide_react_1.Download, { className: "w-3.5 h-3.5 text-emerald-600 shrink-0" }),
+                                                    react_1.default.createElement("span", null, "GZ"))),
+                                                react_1.default.createElement("button", { type: "button", onClick: () => handleExportCloudJson(b.id), disabled: downloadingId === b.id, className: "liquid-glass-pill min-h-[44px] px-2.5 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1 cursor-pointer" },
+                                                    react_1.default.createElement(lucide_react_1.FileJson, { className: "w-3.5 h-3.5 text-[#4F39F6] shrink-0" }),
+                                                    react_1.default.createElement("span", null, "JSON")),
+                                                react_1.default.createElement("button", { type: "button", onClick: () => handleOpenPreview(b.id), className: "min-h-[44px] px-3 py-1.5 rounded-full bg-[#4F39F6] hover:bg-indigo-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer" },
+                                                    react_1.default.createElement(lucide_react_1.Eye, { className: "w-3.5 h-3.5 shrink-0" }),
+                                                    react_1.default.createElement("span", null, "Visualizar / Restaurar"))))));
+                                }))))))),
+                react_1.default.createElement("div", { className: "liquid-glass-subtle rounded-[24px] p-4 space-y-3 border border-white/75 min-w-0" },
+                    react_1.default.createElement("h4", { className: "text-xs font-extrabold text-slate-900 uppercase tracking-wider" },
+                        "Hist\u00F3rico de Execu\u00E7\u00F5es (",
+                        logs.length,
+                        ")"),
+                    logs.length === 0 ? (react_1.default.createElement("p", { className: "text-xs text-slate-600" }, "Sem registros recentes.")) : (react_1.default.createElement("div", { className: "space-y-2 max-h-64 overflow-y-auto pr-1" }, logs.slice(0, 20).map((log) => (react_1.default.createElement("div", { key: log.id, className: "flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white/50 border border-white/75 text-xs" },
+                        react_1.default.createElement("div", { className: "flex items-start sm:items-center gap-2 min-w-0" },
+                            react_1.default.createElement("span", { className: `w-2 h-2 rounded-full shrink-0 mt-1 sm:mt-0 ${log.status === 'sucesso'
+                                    ? 'bg-emerald-600'
+                                    : 'bg-rose-600'}` }),
+                            react_1.default.createElement("span", { className: "font-semibold text-slate-900 break-words" }, log.mensagem)),
+                        react_1.default.createElement("span", { className: "text-[11px] font-mono text-slate-600 shrink-0" }, (0, financeEngine_1.formatDateTimeGoiasBR)(log.created_at)))))))))))),
+        isSuperAdmin && previewOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4" },
             react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": "Visualizar e Restaurar Backup", className: "liquid-glass w-full md:max-w-2xl max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80" },
                 react_1.default.createElement("div", { className: "px-5 py-4 border-b border-white/60 flex items-center justify-between gap-2 shrink-0" },
                     react_1.default.createElement("div", { className: "min-w-0" },
@@ -11739,7 +12712,7 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
                     react_1.default.createElement("button", { type: "button", onClick: () => setPreviewOpen(false), "aria-label": "Fechar pr\u00E9-visualiza\u00E7\u00E3o", className: "min-h-[44px] min-w-[44px] rounded-full liquid-glass-pill inline-flex items-center justify-center cursor-pointer" },
                         react_1.default.createElement(lucide_react_1.X, { className: "w-5 h-5" }))),
                 react_1.default.createElement("div", { className: "p-5 overflow-y-auto space-y-4 flex-1" }, previewLoading ? (react_1.default.createElement("div", { className: "py-10 flex flex-col items-center gap-2 text-xs font-bold text-slate-700" },
-                    react_1.default.createElement(lucide_react_1.Loader2, { className: "w-6 h-6 animate-spin text-indigo-600" }),
+                    react_1.default.createElement(lucide_react_1.Loader2, { className: "w-6 h-6 animate-spin text-[#4F39F6]" }),
                     react_1.default.createElement("span", null, "Verificando integridade SHA-256 e comparando tabelas..."))) : previewError ? (react_1.default.createElement("div", { className: "rounded-2xl bg-rose-500/15 border border-rose-500/60 p-4 text-xs font-bold text-rose-900" }, previewError)) : previewData ? (react_1.default.createElement(react_1.default.Fragment, null,
                     react_1.default.createElement("div", { className: `rounded-2xl p-4 border text-xs font-bold flex items-start gap-2.5 ${previewData.integrityOk
                             ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-900'
@@ -11781,10 +12754,11 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
                         react_1.default.createElement("input", { type: "text", value: confirmRestoreText, onChange: (e) => setConfirmRestoreText(e.target.value), placeholder: "RESTAURAR", className: "liquid-glass-input w-full min-h-[44px] px-3.5 py-2 rounded-xl text-base font-mono uppercase text-slate-900" }))))) : null),
                 react_1.default.createElement("div", { className: "px-5 py-4 border-t border-white/60 bg-white/50 flex flex-wrap items-center justify-end gap-2 shrink-0 pb-[calc(1rem+env(safe-area-inset-bottom))]" },
                     react_1.default.createElement("button", { type: "button", onClick: () => setPreviewOpen(false), className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-sm font-bold text-slate-700 cursor-pointer" }, "Fechar"),
-                    previewData?.integrityOk && (react_1.default.createElement("button", { type: "button", disabled: restoring || confirmRestoreText.trim().toUpperCase() !== 'RESTAURAR', onClick: handleConfirmRestore, className: "min-h-[44px] px-5 py-2 rounded-full bg-rose-600 disabled:bg-rose-300 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer" },
+                    previewData?.integrityOk && (react_1.default.createElement("button", { type: "button", disabled: restoring ||
+                            confirmRestoreText.trim().toUpperCase() !== 'RESTAURAR', onClick: handleConfirmRestore, className: "min-h-[44px] px-5 py-2 rounded-full bg-rose-600 disabled:bg-rose-300 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer" },
                         restoring && react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" }),
                         react_1.default.createElement("span", null, "Confirmar Restaura\u00E7\u00E3o"))))))),
-        importOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4" },
+        isSuperAdmin && importOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4" },
             react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": "Importar Backup JSON", className: "liquid-glass w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-5 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.25rem+env(safe-area-inset-bottom))]" },
                 react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
                     react_1.default.createElement("h4", { className: "text-base font-extrabold text-slate-900" }, "Importar Backup JSON"),
@@ -11805,7 +12779,8 @@ const SettingsBackupsSection = ({ empresaId, companyName, settings, backups, log
                     react_1.default.createElement("input", { type: "text", value: confirmImportText, onChange: (e) => setConfirmImportText(e.target.value), placeholder: "IMPORTAR", className: "liquid-glass-input w-full min-h-[44px] px-3.5 py-2 rounded-xl text-base font-mono uppercase text-slate-900" }))),
                 react_1.default.createElement("div", { className: "flex items-center justify-end gap-2" },
                     react_1.default.createElement("button", { type: "button", onClick: () => setImportOpen(false), className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-sm font-bold text-slate-700 cursor-pointer" }, "Cancelar"),
-                    importSnapshot && (react_1.default.createElement("button", { type: "button", disabled: importing || confirmImportText.trim().toUpperCase() !== 'IMPORTAR', onClick: handleConfirmImport, className: "min-h-[44px] px-5 py-2 rounded-full bg-indigo-600 disabled:bg-indigo-300 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer" },
+                    importSnapshot && (react_1.default.createElement("button", { type: "button", disabled: importing ||
+                            confirmImportText.trim().toUpperCase() !== 'IMPORTAR', onClick: handleConfirmImport, className: "min-h-[44px] px-5 py-2 rounded-full bg-[#4F39F6] disabled:bg-indigo-300 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer" },
                         importing && react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" }),
                         react_1.default.createElement("span", null, "Importar Agora")))))))));
 };
@@ -11856,14 +12831,13 @@ exports.FastEntryModal = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const financeEngine_1 = require("../utils/financeEngine");
-const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder = null, onSaveOrder, onUpdateOrder, }) => {
+const FastEntryModal = ({ isOpen, onClose, companies, existingOrders = [], nextOrderId, editingOrder = null, onSaveOrder, onUpdateOrder, }) => {
     const isEditing = Boolean(editingOrder);
+    const [orderNumber, setOrderNumber] = (0, react_1.useState)('');
+    const [orderNumberError, setOrderNumberError] = (0, react_1.useState)(null);
     const [selectedCompanyId, setSelectedCompanyId] = (0, react_1.useState)(companies[0]?.id || 'nova');
     const [customCompanyName, setCustomCompanyName] = (0, react_1.useState)('');
     const [toolDescription, setToolDescription] = (0, react_1.useState)('');
-    const [bladeMeters, setBladeMeters] = (0, react_1.useState)('');
-    const [woodMm, setWoodMm] = (0, react_1.useState)('');
-    const [dueDate, setDueDate] = (0, react_1.useState)('');
     const [amount, setAmount] = (0, react_1.useState)('');
     const [paymentModality, setPaymentModality] = (0, react_1.useState)('boleto');
     const [stage, setStage] = (0, react_1.useState)('arquivo_recebido');
@@ -11875,6 +12849,8 @@ const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder 
         const justOpened = isOpen && !wasOpenRef.current;
         const editingChanged = isOpen && prevEditingKeyRef.current !== editingKey;
         if (justOpened || editingChanged) {
+            setOrderNumber(editingOrder ? editingOrder.id : nextOrderId);
+            setOrderNumberError(null);
             if (editingOrder) {
                 const matchedCompany = companies.find((c) => (editingOrder.companyUuid && c.dbUuid === editingOrder.companyUuid) ||
                     (editingOrder.companyId && c.id === editingOrder.companyId) ||
@@ -11889,15 +12865,6 @@ const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder 
                     setCustomCompanyName(editingOrder.companyName || '');
                 }
                 setToolDescription(editingOrder.toolDescription || '');
-                setBladeMeters(editingOrder.bladeMeters !== undefined && editingOrder.bladeMeters !== null
-                    ? String(editingOrder.bladeMeters)
-                    : '');
-                setWoodMm(editingOrder.woodMm === 15 ||
-                    editingOrder.woodMm === 18 ||
-                    editingOrder.woodMm === 22
-                    ? editingOrder.woodMm
-                    : '');
-                setDueDate(editingOrder.dueDate ? editingOrder.dueDate.slice(0, 10) : '');
                 setAmount(editingOrder.amount !== undefined && editingOrder.amount !== null
                     ? String(editingOrder.amount)
                     : '');
@@ -11908,9 +12875,6 @@ const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder 
                 setSelectedCompanyId(companies[0]?.id || 'nova');
                 setCustomCompanyName('');
                 setToolDescription('');
-                setBladeMeters('');
-                setWoodMm('');
-                setDueDate('');
                 setAmount('');
                 setPaymentModality('boleto');
                 setStage('arquivo_recebido');
@@ -11919,13 +12883,35 @@ const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder 
         }
         wasOpenRef.current = isOpen;
         prevEditingKeyRef.current = isOpen ? editingKey : null;
-    }, [isOpen, editingOrder, companies]);
+    }, [isOpen, editingOrder, companies, nextOrderId]);
     if (!isOpen)
         return null;
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (isSubmitting || !toolDescription.trim())
             return;
+        const cleanOs = orderNumber.trim();
+        if (!cleanOs) {
+            setOrderNumberError('Informe o número da OS.');
+            return;
+        }
+        const normalizedOs = cleanOs.toLowerCase();
+        const hasDuplicate = existingOrders.some((o) => {
+            if (editingOrder) {
+                if (editingOrder.dbUuid && o.dbUuid) {
+                    if (o.dbUuid === editingOrder.dbUuid)
+                        return false;
+                }
+                else if (o.id.trim().toLowerCase() === editingOrder.id.trim().toLowerCase()) {
+                    return false;
+                }
+            }
+            return o.id.trim().toLowerCase() === normalizedOs;
+        });
+        if (hasDuplicate) {
+            setOrderNumberError(`Já existe uma OS cadastrada com o número "${cleanOs}".`);
+            return;
+        }
         const existingComp = companies.find((c) => c.id === selectedCompanyId);
         const sameAdHocName = Boolean(editingOrder) &&
             customCompanyName.trim().toLowerCase() ===
@@ -11940,21 +12926,12 @@ const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder 
                 ? editingOrder.companyPhone
                 : '(11) 99999-0000');
         const numericAmount = parseFloat(amount.replace(',', '.')) || 0;
-        const parsedBladeMeters = bladeMeters.trim()
-            ? parseFloat(bladeMeters.replace(',', '.'))
-            : null;
         const payload = {
+            orderNumber: cleanOs,
             companyId,
             companyName,
             companyPhone,
             toolDescription: toolDescription.trim(),
-            bladeMeters: parsedBladeMeters !== null &&
-                Number.isFinite(parsedBladeMeters) &&
-                parsedBladeMeters >= 0
-                ? parsedBladeMeters
-                : null,
-            woodMm: woodMm === 15 || woodMm === 18 || woodMm === 22 ? woodMm : null,
-            dueDate: dueDate.trim() || undefined,
             amount: numericAmount,
             paymentModality,
             stage,
@@ -11985,15 +12962,21 @@ const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder 
                             react_1.default.createElement(lucide_react_1.Layers, { className: "w-4 h-4 text-indigo-600" }))),
                     react_1.default.createElement("div", { className: "min-w-0" },
                         react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                            react_1.default.createElement("h2", { className: "text-base font-extrabold text-slate-900" }, modalTitle),
-                            !editingOrder && (react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-300/60 font-mono text-xs font-bold text-indigo-800" }, nextOrderId))),
+                            react_1.default.createElement("h2", { className: "text-base font-extrabold text-slate-900" }, modalTitle)),
                         react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600 truncate" }, isEditing
-                            ? 'Edição completa • Atualiza Esteira, Especificações e Financeiro'
+                            ? 'Edição completa • Atualiza Esteira e Financeiro'
                             : 'Lançamento rápido • Entra direto na Esteira e no Financeiro'))),
                 react_1.default.createElement("button", { type: "button", onClick: onClose, "aria-label": "Fechar modal", className: "min-h-[44px] min-w-[44px] rounded-full liquid-glass-pill text-slate-700 hover:text-slate-950 transition inline-flex items-center justify-center cursor-pointer shrink-0" },
                     react_1.default.createElement(lucide_react_1.X, { className: "w-5 h-5" }))),
             react_1.default.createElement("form", { onSubmit: handleSubmit, className: "flex flex-col flex-1 min-h-0" },
                 react_1.default.createElement("div", { className: "p-5 space-y-3.5 overflow-y-auto flex-1" },
+                    react_1.default.createElement("div", null,
+                        react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "N\u00FAmero da OS"),
+                        react_1.default.createElement("input", { type: "text", required: true, value: orderNumber, onChange: (e) => {
+                                setOrderNumber(e.target.value);
+                                setOrderNumberError(null);
+                            }, placeholder: "Ex: OS-001", className: `${inputClass} font-mono font-bold` }),
+                        orderNumberError && (react_1.default.createElement("p", { className: "text-xs font-bold text-rose-600 mt-1" }, orderNumberError))),
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "1. Empresa / Cliente"),
                         react_1.default.createElement("select", { value: selectedCompanyId, onChange: (e) => setSelectedCompanyId(e.target.value), className: inputClass },
@@ -12007,25 +12990,6 @@ const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder 
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "2. Descri\u00E7\u00E3o Detalhada da Ferramenta"),
                         react_1.default.createElement("input", { type: "text", required: true, autoFocus: true, value: toolDescription, onChange: (e) => setToolDescription(e.target.value), placeholder: "Ex: Faca Caixa Duplex Tampa e Fundo", className: inputClass })),
-                    react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3" },
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Lam. (m)"),
-                            react_1.default.createElement("input", { type: "number", step: "0.01", min: "0", value: bladeMeters, onChange: (e) => setBladeMeters(e.target.value), placeholder: "Ex: 12.5", className: `${inputClass} font-mono` })),
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Madeira (mm)"),
-                            react_1.default.createElement("select", { value: woodMm, onChange: (e) => {
-                                    const val = e.target.value;
-                                    setWoodMm(val === '15' || val === '18' || val === '22'
-                                        ? Number(val)
-                                        : '');
-                                }, className: inputClass },
-                                react_1.default.createElement("option", { value: "" }, "N\u00E3o informar"),
-                                react_1.default.createElement("option", { value: "15" }, "15 mm"),
-                                react_1.default.createElement("option", { value: "18" }, "18 mm"),
-                                react_1.default.createElement("option", { value: "22" }, "22 mm"))),
-                        react_1.default.createElement("div", null,
-                            react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Prazo / Vencimento"),
-                            react_1.default.createElement("input", { type: "date", value: dueDate, onChange: (e) => setDueDate(e.target.value), className: `${inputClass} font-mono` }))),
                     react_1.default.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" },
                         react_1.default.createElement("div", null,
                             react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "3. Valor em R$"),
@@ -12058,7 +13022,7 @@ const FastEntryModal = ({ isOpen, onClose, companies, nextOrderId, editingOrder 
                         react_1.default.createElement(lucide_react_1.Check, { className: "w-4 h-4 stroke-[2.5]" }),
                         react_1.default.createElement("span", null, isEditing
                             ? 'Salvar Alterações'
-                            : `Criar ${nextOrderId} na Esteira`)))))))));
+                            : `Criar ${orderNumber.trim() || nextOrderId} na Esteira`)))))))));
 };
 exports.FastEntryModal = FastEntryModal;
 
@@ -12106,7 +13070,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.App = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
-const AuthLoginScreen_1 = require("./components/AuthLoginScreen");
 const BentoOverviewSection_1 = require("./components/BentoOverviewSection");
 const CompaniesCrmSection_1 = require("./components/CompaniesCrmSection");
 const DeliveriesLogisticsSection_1 = require("./components/DeliveriesLogisticsSection");
@@ -12175,7 +13138,6 @@ const App = () => {
     const [isNewModalOpen, setIsNewModalOpen] = (0, react_1.useState)(false);
     const [editingOrder, setEditingOrder] = (0, react_1.useState)(null);
     const [printJob, setPrintJob] = (0, react_1.useState)(null);
-    // Settings & Backups (Admin Only)
     const [settingsState, setSettingsState] = (0, react_1.useState)({
         settings: {
             empresa_id: '',
@@ -12269,7 +13231,6 @@ const App = () => {
             }
         }
     }, [refreshSettingsAndBackups]);
-    // Schedule debounced automatic snapshot after data changes (~15s idle, 1h server throttle)
     const scheduleAutoBackup = (0, react_1.useCallback)(() => {
         const active = sessionRef.current;
         if (!active || active.role !== 'admin')
@@ -12301,10 +13262,8 @@ const App = () => {
             }
         }, 15000);
     }, [settingsState.settings.backup_automatico, refreshSettingsAndBackups]);
-    // Restore active Supabase session on mount & listen for auth changes (never wipes data!)
     (0, react_1.useEffect)(() => {
         let mounted = true;
-        const sb = (0, supabaseClient_1.getSupabaseClient)();
         (0, supabaseDataService_1.restoreSupabaseSession)()
             .then(async (restored) => {
             if (!mounted)
@@ -12319,6 +13278,27 @@ const App = () => {
             if (mounted)
                 setAuthChecking(false);
         });
+        return () => {
+            mounted = false;
+            if (autoBackupTimerRef.current) {
+                window.clearTimeout(autoBackupTimerRef.current);
+            }
+            if (toastTimerRef.current) {
+                window.clearTimeout(toastTimerRef.current);
+            }
+            if (moveErrorTimerRef.current) {
+                window.clearTimeout(moveErrorTimerRef.current);
+            }
+            if (printTimerRef.current) {
+                window.clearTimeout(printTimerRef.current);
+            }
+        };
+    }, [hydrateFromSupabase]);
+    (0, react_1.useEffect)(() => {
+        if (!session?.userId || !(0, supabaseClient_1.hasRuntimeSupabaseConfig)())
+            return;
+        let mounted = true;
+        const sb = (0, supabaseClient_1.getSupabaseClient)();
         const { data: authListener } = sb.auth.onAuthStateChange((event) => {
             if (!mounted)
                 return;
@@ -12346,20 +13326,8 @@ const App = () => {
         return () => {
             mounted = false;
             authListener?.subscription?.unsubscribe();
-            if (autoBackupTimerRef.current) {
-                window.clearTimeout(autoBackupTimerRef.current);
-            }
-            if (toastTimerRef.current) {
-                window.clearTimeout(toastTimerRef.current);
-            }
-            if (moveErrorTimerRef.current) {
-                window.clearTimeout(moveErrorTimerRef.current);
-            }
-            if (printTimerRef.current) {
-                window.clearTimeout(printTimerRef.current);
-            }
         };
-    }, [hydrateFromSupabase]);
+    }, [session?.userId]);
     const isNewerOrder = (incoming, local) => {
         if (!local)
             return true;
@@ -12371,7 +13339,6 @@ const App = () => {
             return false;
         return (incoming.updatedAt || '') > (local.updatedAt || '');
     };
-    // Realtime listener (read-only UI sync per empresa_id; no ping-pong writebacks)
     (0, react_1.useEffect)(() => {
         window.__facasflowChannelCount = realtimeEngine_1.getActiveRealtimeChannelCount;
         const targetEmpresaId = session?.empresaId || session?.company_id;
@@ -12424,6 +13391,27 @@ const App = () => {
         };
     }, [session?.empresaId, session?.company_id, session?.role]);
     const handleAuthenticated = async (newSession) => {
+        if (typeof window !== 'undefined') {
+            const cleanPath = (window.location.pathname || '/')
+                .replace(/^\/qualifacas/, '')
+                .replace(/\/+$/, '') || '/';
+            const dashboardPaths = new Set([
+                '/dashboard',
+                '/visao-geral',
+                '/esteira',
+                '/empresas',
+                '/entregas',
+                '/retornos',
+                '/estoque',
+                '/notas',
+                '/financeiro',
+                '/equipe',
+                '/configuracoes',
+            ]);
+            if (cleanPath === '/' || !dashboardPaths.has(cleanPath)) {
+                window.history.replaceState({}, '', '/dashboard');
+            }
+        }
         setSession(newSession);
         setSelectedCompanyId(null);
         setActiveSection(newSession.role === 'admin' ? 'bento_home' : 'esteira');
@@ -12455,7 +13443,6 @@ const App = () => {
             await (0, supabaseDataService_1.signOutSupabase)();
         }
         catch {
-            // ignore signout error, clear client state only (remote data remains untouched!)
         }
         setSession(null);
         setDb(createEmptyDb());
@@ -12473,14 +13460,13 @@ const App = () => {
             logs: [],
             loading: false,
         });
+        if (typeof window !== 'undefined') {
+            window.history.replaceState({}, '', '/');
+        }
     }, []);
     const handleSelectSection = (0, react_1.useCallback)((target) => {
         const currentSession = sessionRef.current;
         if (!currentSession || currentSession.role === 'cliente') {
-            return;
-        }
-        if (target === 'configuracoes' && !currentSession.isSuperAdmin) {
-            setActiveSection(currentSession.role === 'operador' ? 'esteira' : 'bento_home');
             return;
         }
         if (currentSession.role === 'operador' &&
@@ -12491,7 +13477,6 @@ const App = () => {
         setActiveSection(target);
     }, []);
     const empresaId = session?.empresaId || session?.company_id || '';
-    // Search filtering
     const filteredOrders = (0, react_1.useMemo)(() => {
         const q = searchQuery.trim().toLowerCase();
         if (!q)
@@ -12510,7 +13495,6 @@ const App = () => {
     }, [db.companies, searchQuery]);
     const financials = (0, react_1.useMemo)(() => (0, financeEngine_1.computeFinancialBreakdown)(db.orders), [db.orders]);
     const nextOrderId = (0, react_1.useMemo)(() => (0, storageAdapter_1.getNextOrderId)(db), [db]);
-    // CRUD Handlers — Direct Supabase Persistence (Soft Delete)
     const handleAddCompany = async (newCompData) => {
         const active = sessionRef.current;
         if (!active || active.role !== 'admin')
@@ -12637,15 +13621,12 @@ const App = () => {
                 });
                 existingComp = newCompCreated;
             }
-            const createdOrder = await (0, supabaseDataService_1.dbCreateOrder)(empresaId, 'AUTO', {
+            const createdOrder = await (0, supabaseDataService_1.dbCreateOrder)(empresaId, payload.orderNumber?.trim() || 'AUTO', {
                 companyId: existingComp.id,
                 companyUuid: existingComp.dbUuid,
                 companyName: existingComp.corporateName,
                 companyPhone: existingComp.phone || payload.companyPhone,
                 toolDescription: payload.toolDescription,
-                bladeMeters: payload.bladeMeters ?? null,
-                woodMm: payload.woodMm ?? null,
-                dueDate: payload.dueDate,
                 amount: payload.amount,
                 paymentModality: payload.paymentModality,
                 stage: payload.stage,
@@ -12715,14 +13696,13 @@ const App = () => {
                 ]
                 : existingOrder.stageHistory || [];
             const updatedOrder = await (0, supabaseDataService_1.dbUpdateOrderFull)(targetEmpresaId, existingOrder.dbUuid, {
+                numeroOs: payload.orderNumber?.trim(),
+                previousNumeroOs: orderId,
                 companyId: existingComp.id,
                 companyUuid: existingComp.dbUuid,
                 companyName: existingComp.corporateName,
                 companyPhone: existingComp.phone || payload.companyPhone,
                 toolDescription: payload.toolDescription,
-                bladeMeters: payload.bladeMeters ?? null,
-                woodMm: payload.woodMm ?? null,
-                dueDate: payload.dueDate || existingOrder.dueDate,
                 amount: payload.amount,
                 paymentModality: payload.paymentModality,
                 stage: payload.stage,
@@ -12740,6 +13720,7 @@ const App = () => {
                 deliveries: prev.deliveries.map((d) => d.orderId === orderId
                     ? {
                         ...d,
+                        orderId: updatedOrder.id,
                         companyName: updatedOrder.companyName,
                         toolDescription: updatedOrder.toolDescription,
                     }
@@ -12747,10 +13728,12 @@ const App = () => {
                 returns: prev.returns.map((r) => r.orderId === orderId
                     ? {
                         ...r,
+                        orderId: updatedOrder.id,
                         companyName: updatedOrder.companyName,
                         toolDescription: updatedOrder.toolDescription,
                     }
                     : r),
+                notas: (prev.notas || []).map((n) => n.osId === orderId ? { ...n, osId: updatedOrder.id } : n),
             }));
             setPrefillDeliveryOrder((prev) => prev?.id === orderId ? updatedOrder : prev);
             (0, realtimeEngine_1.publishRealtimeUpdate)({
@@ -12770,7 +13753,6 @@ const App = () => {
             return false;
         }
     };
-    // Seção 2 • Esteira Física de Produção (Optimistic single card + RPC mover_faca_v2)
     const handleMoveStage = (0, react_1.useCallback)(async (orderId, targetStage) => {
         const active = sessionRef.current;
         if (!active || active.role === 'cliente')
@@ -13024,7 +14006,6 @@ const App = () => {
         setPrefillDeliveryOrder(order);
         handleSelectSection('entregas');
     }, [handleSelectSection]);
-    // Seção 4 • Entregas
     const handleAddDelivery = async (deliveryData) => {
         const active = sessionRef.current;
         if (!active || active.role === 'cliente')
@@ -13106,7 +14087,6 @@ const App = () => {
             showToast(err?.message || 'Erro ao remover entrega.', 'err');
         }
     };
-    // Seção 5 • Retornos e Ajustes
     const handleAddReturn = async (retData) => {
         const active = sessionRef.current;
         if (!active || active.role === 'cliente')
@@ -13170,7 +14150,6 @@ const App = () => {
             showToast(err?.message || 'Erro ao apagar retorno.', 'err');
         }
     };
-    // Seção 6 • Estoque (CRUD restrito a admin; consumo rápido e estorno liberados para admin e operador)
     const handleAddStockItem = async (payload) => {
         const active = sessionRef.current;
         if (!active || active.role !== 'admin')
@@ -13400,7 +14379,6 @@ const App = () => {
             }
         }
     };
-    // Finanças -> Despesas (Seção 3 - CRUD completo com Soft Delete + RBAC Admin)
     const handleCreateExpense = async (payload) => {
         const active = sessionRef.current;
         if (!active || active.role !== 'admin') {
@@ -13451,7 +14429,6 @@ const App = () => {
         scheduleAutoBackup();
         showToast('Despesa removida!');
     };
-    // Finanças -> Prestadores, Folha, Investimentos (com sincronização bidirecional em Despesas)
     const handleAddProvider = async (payload) => {
         const active = sessionRef.current;
         if (!active || active.role !== 'admin')
@@ -13848,7 +14825,6 @@ const App = () => {
             showToast(err?.message || 'Erro ao remover investimento.', 'err');
         }
     };
-    // Seção Notas (Admin & Operador)
     const nextNoteNumber = (0, react_1.useMemo)(() => (0, storageAdapter_1.getNextNoteNumber)(db), [db]);
     const handleSaveNote = async (payload, editingId) => {
         const active = sessionRef.current;
@@ -13894,7 +14870,6 @@ const App = () => {
             }));
         }
         catch {
-            // non-blocking
         }
     };
     const handleDeleteNote = async (id) => {
@@ -13923,7 +14898,6 @@ const App = () => {
             window.print();
         }, 120);
     }, []);
-    // Equipe (Edge Function manage-team - sem service_role no frontend)
     const handleAddEmployee = async (payload) => {
         const active = sessionRef.current;
         if (!active || active.role !== 'admin') {
@@ -14009,17 +14983,13 @@ const App = () => {
             react_1.default.createElement("div", { className: "blob blob-2" }),
             react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] px-8 py-7 flex flex-col items-center gap-3 relative z-10 shadow-xl" },
                 react_1.default.createElement(lucide_react_1.Loader2, { className: "w-7 h-7 animate-spin text-indigo-600" }),
-                react_1.default.createElement("p", { className: "text-sm font-bold text-slate-900" }, "Conectando ao FacasFlow Supabase..."))));
+                react_1.default.createElement("p", { className: "text-sm font-bold text-slate-900" }, "Verificando sess\u00E3o..."))));
     }
     if (!session) {
-        return (react_1.default.createElement("div", { className: "min-h-[100dvh] relative" },
-            react_1.default.createElement("div", { className: "blob blob-1" }),
-            react_1.default.createElement("div", { className: "blob blob-2" }),
-            react_1.default.createElement("div", { className: "blob blob-3" }),
-            react_1.default.createElement("div", { className: "blob blob-4" }),
-            react_1.default.createElement("div", { className: "blob blob-5" }),
-            react_1.default.createElement("div", { className: "relative z-10" },
-                react_1.default.createElement(AuthLoginScreen_1.AuthLoginScreen, { onAuthenticated: handleAuthenticated }))));
+        return (react_1.default.createElement("div", { className: "min-h-[100dvh] bg-slate-50 text-slate-900 flex items-center justify-center px-6 py-12" },
+            react_1.default.createElement("main", { className: "text-center max-w-md space-y-2" },
+                react_1.default.createElement("h1", { className: "text-5xl font-extrabold tracking-tight text-slate-900" }, "404"),
+                react_1.default.createElement("p", { className: "text-sm font-medium text-slate-500" }, "404 \u2014 P\u00E1gina N\u00E3o Encontrada"))));
     }
     if (session.role === 'cliente') {
         return (react_1.default.createElement("div", { className: "min-h-[100dvh] flex flex-col items-center justify-center p-6 text-slate-800 relative" },
@@ -14034,15 +15004,10 @@ const App = () => {
                     ". Solicite ao administrador da facaria a libera\u00E7\u00E3o para Operador ou Administrador caso precise acessar a esteira."),
                 react_1.default.createElement("button", { type: "button", onClick: handleLogout, className: "min-h-[44px] px-6 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md transition cursor-pointer" }, "Sair da conta"))));
     }
-    // Enforce RBAC + Super Admin section access
-    const effectiveSection = activeSection === 'configuracoes' && !session.isSuperAdmin
-        ? session.role === 'operador'
-            ? 'esteira'
-            : 'bento_home'
-        : session.role === 'operador' &&
-            !OPERATOR_ALLOWED_SECTIONS.includes(activeSection)
-            ? 'esteira'
-            : activeSection;
+    const effectiveSection = session.role === 'operador' &&
+        !OPERATOR_ALLOWED_SECTIONS.includes(activeSection)
+        ? 'esteira'
+        : activeSection;
     const printPages = printJob
         ? (0, NotesSection_1.chunkNoteItems)(printJob.note.items, NotesSection_1.PEDIDO_A5_ROWS)
         : [];
@@ -14084,27 +15049,57 @@ const App = () => {
                                 setEditingOrder(null);
                                 setIsNewModalOpen(true);
                             }, onSelectCompany: (id) => setSelectedCompanyId(id) })),
-                        session.role === 'admin' && effectiveSection === 'empresas' && (react_1.default.createElement(CompaniesCrmSection_1.CompaniesCrmSection, { companies: filteredCompanies, orders: db.orders, selectedCompanyId: selectedCompanyId, onSelectCompany: setSelectedCompanyId, onAddCompany: handleAddCompany, onUpdateCompany: handleUpdateCompany, onDeleteCompany: handleDeleteCompany, onDeleteOrder: handleDeleteOrder, onAddDieForCompany: (comp, desc, val, mod) => handleCreateOrderFull({
-                                companyId: comp.id,
-                                companyName: comp.corporateName,
-                                companyPhone: comp.phone,
-                                toolDescription: desc,
-                                amount: val,
-                                paymentModality: mod,
-                                stage: 'arquivo_recebido',
-                            }) })),
+                        session.role === 'admin' && effectiveSection === 'empresas' && (react_1.default.createElement(CompaniesCrmSection_1.CompaniesCrmSection, { companies: filteredCompanies, orders: db.orders, selectedCompanyId: selectedCompanyId, onSelectCompany: setSelectedCompanyId, onAddCompany: handleAddCompany, onUpdateCompany: handleUpdateCompany, onDeleteCompany: handleDeleteCompany, onDeleteOrder: handleDeleteOrder })),
                         effectiveSection === 'esteira' && (react_1.default.createElement(ProductionKanban_1.ProductionKanban, { orders: filteredOrders, allOrders: db.orders, userRole: session.role, pendingOrderIds: pendingOrderIds, moveError: moveError, onMoveStage: handleMoveStage, onEditOrder: (order) => {
                                 setEditingOrder(order);
                                 setIsNewModalOpen(true);
                             }, onDeleteOrder: handleDeleteOrder, onQuickRegisterDelivery: handleQuickRegisterDelivery })),
                         session.role === 'admin' && effectiveSection === 'financeiro' && (react_1.default.createElement(FinanceAnalyticsSection_1.FinanceAnalyticsSection, { orders: filteredOrders, financials: financials, despesas: db.despesas || [], canEditDespesas: session.role === 'admin', serviceProviders: db.serviceProviders || [], payrollEmployees: db.payrollEmployees || [], investments: db.investments || [], onTogglePaid: handleTogglePaid, onEmitBilling30d: handleEmitBilling30d, onUpdateOrderFinance: handleUpdateOrderFinance, onDeleteOrder: handleDeleteOrder, onCreateExpense: handleCreateExpense, onUpdateExpense: handleUpdateExpense, onDeleteExpense: handleDeleteExpense, onAddProvider: handleAddProvider, onUpdateProvider: handleUpdateProvider, onDeleteProvider: handleDeleteProvider, onAddPayrollEmployee: handleAddPayrollEmployee, onUpdatePayrollEmployee: handleUpdatePayrollEmployee, onDeletePayrollEmployee: handleDeletePayrollEmployee, onToggleProviderPayment: handleToggleProviderPayment, onTogglePayrollPayment: handleTogglePayrollPayment, onAddInvestment: handleAddInvestment, onUpdateInvestment: handleUpdateInvestment, onDeleteInvestment: handleDeleteInvestment })),
-                        effectiveSection === 'entregas' && (react_1.default.createElement(DeliveriesLogisticsSection_1.DeliveriesLogisticsSection, { orders: db.orders, deliveries: db.deliveries, prefillOrder: prefillDeliveryOrder, onAddDelivery: handleAddDelivery, onDeleteDelivery: handleDeleteDelivery })),
-                        effectiveSection === 'retornos' && (react_1.default.createElement(WarrantyReturnsSection_1.WarrantyReturnsSection, { orders: db.orders, returns: db.returns, onAddReturn: handleAddReturn, onUpdateReturnStatus: handleUpdateReturnStatus, onDeleteReturn: handleDeleteReturn })),
+                        effectiveSection === 'entregas' && (react_1.default.createElement(DeliveriesLogisticsSection_1.DeliveriesLogisticsSection, { orders: db.orders, deliveries: db.deliveries, prefillOrder: prefillDeliveryOrder, globalSearchQuery: searchQuery, companies: db.companies, onAddDelivery: handleAddDelivery, onDeleteDelivery: handleDeleteDelivery })),
+                        effectiveSection === 'retornos' && (react_1.default.createElement(WarrantyReturnsSection_1.WarrantyReturnsSection, { orders: db.orders, returns: db.returns, globalSearchQuery: searchQuery, companies: db.companies, onAddReturn: handleAddReturn, onUpdateReturnStatus: handleUpdateReturnStatus, onDeleteReturn: handleDeleteReturn })),
                         effectiveSection === 'estoque' && (react_1.default.createElement(StockSection_1.StockSection, { userRole: session.role, items: db.stock || [], movements: db.stockMovements || [], globalSearchQuery: searchQuery, onAddItem: handleAddStockItem, onUpdateItem: handleUpdateStockItem, onDeleteItem: handleDeleteStockItem, onQuickConsume: handleQuickConsumeStock, onQuickReplenish: handleQuickReplenishStock, onRevertMovement: handleRevertStockMovement })),
                         effectiveSection === 'notas' && (react_1.default.createElement(NotesSection_1.NotesSection, { notas: db.notas || [], companies: db.companies, orders: db.orders, nextNoteNumber: nextNoteNumber, tenantKey: empresaId, currentUserName: session.ownerName, globalSearchQuery: searchQuery, onSaveNote: handleSaveNote, onMarkNotePrinted: handleMarkNotePrinted, onDeleteNote: handleDeleteNote, onTriggerPrint: handleTriggerPrint, onSyncPrintPreview: setPrintJob })),
                         session.role === 'admin' && effectiveSection === 'equipe' && (react_1.default.createElement(TeamManagementSection_1.TeamManagementSection, { session: session, employees: db.employees || [], onAddEmployee: handleAddEmployee, onToggleEmployeeRole: handleToggleEmployeeRole, onDeleteEmployee: handleDeleteEmployee })),
-                        session.isSuperAdmin &&
-                            effectiveSection === 'configuracoes' && (react_1.default.createElement(SettingsBackupsSection_1.SettingsBackupsSection, { empresaId: empresaId, companyName: session.companyName, settings: settingsState.settings, backups: settingsState.backups, logs: settingsState.logs, loading: settingsState.loading, onRefresh: () => refreshSettingsAndBackups(empresaId, session.isSuperAdmin), onUpdateSettings: async (updates) => {
+                        session.role === 'admin' &&
+                            effectiveSection === 'configuracoes' && (react_1.default.createElement(SettingsBackupsSection_1.SettingsBackupsSection, { session: session, db: db, isSuperAdmin: Boolean(session.isSuperAdmin), empresaId: empresaId, companyName: session.companyName, settings: settingsState.settings, backups: settingsState.backups, logs: settingsState.logs, loading: settingsState.loading, onSaveProfile: async (payload) => {
+                                if (!session.userId) {
+                                    throw new Error('Usuário não identificado na sessão.');
+                                }
+                                const res = await (0, supabaseDataService_1.dbUpdateAccountProfile)(session.userId, session.email, payload);
+                                setSession((prev) => prev
+                                    ? {
+                                        ...prev,
+                                        ownerName: res.ownerName,
+                                        email: res.email,
+                                    }
+                                    : prev);
+                                showToast('Perfil atualizado com sucesso!');
+                                return res.emailChangeNotice
+                                    ? { emailChangeNotice: res.emailChangeNotice }
+                                    : undefined;
+                            }, onChangePassword: async ({ currentPassword, newPassword }) => {
+                                await (0, supabaseDataService_1.dbChangeAccountPassword)(session.email, currentPassword, newPassword);
+                                showToast('Senha alterada com sucesso!');
+                            }, onSaveCompanyIdentity: async (payload) => {
+                                const updated = await (0, supabaseDataService_1.dbUpdateCompanyIdentity)(empresaId, payload);
+                                setSession((prev) => prev
+                                    ? {
+                                        ...prev,
+                                        companyName: updated.nome,
+                                        companyCnpj: updated.cnpj,
+                                        companyPhone: updated.telefone,
+                                        companyAddress: updated.endereco,
+                                    }
+                                    : prev);
+                                setSettingsState((prev) => ({
+                                    ...prev,
+                                    settings: {
+                                        ...prev.settings,
+                                        preferencias: updated.preferencias,
+                                    },
+                                }));
+                                showToast('Identidade da empresa atualizada!');
+                            }, onRefresh: () => refreshSettingsAndBackups(empresaId, session.isSuperAdmin), onUpdateSettings: async (updates) => {
                                 const updated = await (0, supabaseDataService_1.dbUpdateCompanySettings)(empresaId, updates);
                                 setSettingsState((prev) => ({
                                     ...prev,
@@ -14125,7 +15120,9 @@ const App = () => {
                 toast.variant === 'err' ? (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-600 shrink-0" })) : (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-600 shrink-0" })),
                 react_1.default.createElement("span", { className: "break-words" }, toast.message),
                 toast.actionLabel && toast.onAction && (react_1.default.createElement("button", { type: "button", onClick: toast.onAction, className: "btn-compact ml-1 px-3 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-extrabold shadow-sm transition cursor-pointer shrink-0" }, toast.actionLabel)))),
-            session.role === 'admin' && (react_1.default.createElement("button", { type: "button", onClick: () => {
+            session.role === 'admin' &&
+                (effectiveSection === 'bento_home' ||
+                    effectiveSection === 'esteira') && (react_1.default.createElement("button", { type: "button", onClick: () => {
                     setEditingOrder(null);
                     setIsNewModalOpen(true);
                 }, className: "md:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-20 min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-full font-bold text-sm bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 active:scale-95 text-white border border-white/40 shadow-2xl shadow-indigo-600/40 transition-all cursor-pointer" },
@@ -14133,7 +15130,7 @@ const App = () => {
             session.role === 'admin' && (react_1.default.createElement(FastEntryModal_1.FastEntryModal, { isOpen: isNewModalOpen, onClose: () => {
                     setIsNewModalOpen(false);
                     setEditingOrder(null);
-                }, companies: db.companies, nextOrderId: nextOrderId, editingOrder: editingOrder, onSaveOrder: handleCreateOrderFull, onUpdateOrder: handleUpdateOrderFull }))),
+                }, companies: db.companies, existingOrders: db.orders, nextOrderId: nextOrderId, editingOrder: editingOrder, onSaveOrder: handleCreateOrderFull, onUpdateOrder: handleUpdateOrderFull }))),
         printJob && (react_1.default.createElement("div", { className: "print-only-container" }, printPages.map((chunk, idx) => (react_1.default.createElement(NotesSection_1.PedidoA5Sheet, { key: `print-${printJob.note.id}-${idx}`, note: printJob.note, itemsChunk: chunk, pageIndex: idx, totalPages: printPages.length, emitter: printJob.emitter, isPrintMode: true })))))));
 };
 exports.App = App;

@@ -126,11 +126,10 @@ export const NAV_SECTIONS: {
   },
   {
     id: 'configuracoes',
-    label: 'Configurações & Backups',
+    label: 'Configurações',
     shortLabel: 'Configurações',
     group: 'gestao',
     roles: ['admin'],
-    superAdminOnly: true,
     icon: Settings,
   },
 ];
@@ -449,7 +448,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
           {/* Right Controls: Nova OS CTA + Quick Exit on Mobile */}
           <div className="flex items-center gap-2 shrink-0">
-            {userRole === 'admin' && (
+            {userRole === 'admin' && (activeSection === 'bento_home' || activeSection === 'esteira') && (
               <button
                 type="button"
                 onClick={onOpenNewOrder}

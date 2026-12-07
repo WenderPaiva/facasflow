@@ -134,6 +134,9 @@ export interface AuthSession {
   company_id: string;
   empresaId?: string; // UUID da tabela empresas no Supabase
   companyName: string;
+  companyCnpj?: string;
+  companyPhone?: string;
+  companyAddress?: string;
   ownerName: string;
   email: string;
   role: UserRole;
@@ -185,13 +188,11 @@ export interface DieOrder {
 }
 
 export interface OrderUpsertPayload {
+  orderNumber: string;
   companyId: string;
   companyName: string;
   companyPhone: string;
   toolDescription: string;
-  bladeMeters?: number | null;
-  woodMm?: 15 | 18 | 22 | null;
-  dueDate?: string;
   amount: number;
   paymentModality: PaymentModality;
   stage: ProductionStage;
@@ -328,6 +329,14 @@ export interface CompanySettingsRecord {
   retencao_diaria: number;
   retencao_mensal: number;
   backup_automatico: boolean;
+  preferencias?: {
+    brand_identity?: {
+      cnpj?: string;
+      telefone?: string;
+      endereco?: string;
+    };
+    [key: string]: unknown;
+  };
   updated_at?: string;
 }
 

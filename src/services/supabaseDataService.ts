@@ -35,7 +35,12 @@ import {
   roundCurrencyBRL,
   toISODate,
 } from '../utils/financeEngine';
-import { getSupabaseClient } from './supabaseClient';
+import {
+  clearRuntimeSupabase,
+  configureRuntimeSupabase,
+  getSupabaseClient,
+  hasRuntimeSupabaseConfig,
+} from './supabaseClient';
 
 function toExpensePayment(mod: PaymentModality): ExpensePaymentMethod {
   if (mod === 'boleto') return 'boleto_30';
@@ -217,68 +222,51 @@ function generateUuid(): string {
   });
 }
 
-async function resolveProfileSession(userId: string, email: string): Promise<AuthSession> {
-  const sb = getSupabaseClient();
-  const { data: perfil, error: pErr } = await sb
-    .from('perfis')
-    .select('id, empresa_id, nome, email, role, cargo, ativo, deleted_at, is_super_admin')
-    .eq('id', userId)
-    .is('deleted_at', null)
-    .eq('ativo', true)
-    .maybeSingle();
-
-  if (pErr || !perfil) {
-    throw new Error(
-      toFriendlySupabaseError(
-        pErr,
-        'Perfil de empresa não localizado para este usuário.'
-      )
-    );
-  }
-
-  const { data: empresa } = await sb
-    .from('empresas')
-    .select('id, nome')
-    .eq('id', perfil.empresa_id)
-    .is('deleted_at', null)
-    .maybeSingle();
-
-  const resolvedEmail = String(perfil.email || email).trim().toLowerCase();
-  const isSuperAdmin =
-    Boolean(perfil.is_super_admin) &&
-    resolvedEmail === 'wenderautomation@gmail.com';
-
-  return {
-    userId: perfil.id,
-    company_id: perfil.empresa_id,
-    empresaId: perfil.empresa_id,
-    companyName: empresa?.nome || 'Facaria',
-    ownerName: perfil.nome || email.split('@')[0],
-    email: perfil.email || email,
-    role:
-      perfil.role === 'admin'
-        ? 'admin'
-        : perfil.role === 'operador'
-        ? 'operador'
-        : 'cliente',
-    isSuperAdmin,
-    jobTitle: perfil.cargo || undefined,
-    loggedInAt: new Date().toISOString(),
+interface AuthEndpointResponse {
+  session?: AuthSession;
+  supabase?: {
+    url?: string;
+    publishableKey?: string;
+    accessToken?: string;
+    refreshToken?: string;
   };
+  error?: string;
+}
+
+async function applyRuntimeAuthSession(data: AuthEndpointResponse): Promise<AuthSession> {
+  if (!data?.session || !data?.supabase?.url || !data?.supabase?.publishableKey) {
+    throw new Error('Sessão administrativa inválida.');
+  }
+  configureRuntimeSupabase(data.supabase.url, data.supabase.publishableKey);
+  if (data.supabase.accessToken && data.supabase.refreshToken) {
+    const sb = getSupabaseClient();
+    await sb.auth.setSession({
+      access_token: data.supabase.accessToken,
+      refresh_token: data.supabase.refreshToken,
+    });
+  }
+  return data.session;
 }
 
 export async function restoreSupabaseSession(): Promise<AuthSession | null> {
-  const sb = getSupabaseClient();
-  const { data, error } = await sb.auth.getSession();
-  if (error || !data?.session?.user) {
-    return null;
-  }
   try {
-    return await resolveProfileSession(
-      data.session.user.id,
-      data.session.user.email || ''
-    );
+    const resp = await fetch('/api/auth/session', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (resp.status === 401 || !resp.ok) {
+      clearRuntimeSupabase();
+      return null;
+    }
+    const data = (await resp.json().catch(() => null)) as AuthEndpointResponse | null;
+    if (!data?.session || !data?.supabase?.url || !data?.supabase?.publishableKey) {
+      clearRuntimeSupabase();
+      return null;
+    }
+    return await applyRuntimeAuthSession(data);
   } catch {
+    clearRuntimeSupabase();
     return null;
   }
 }
@@ -293,95 +281,47 @@ export async function signInWithSupabase(
     return { error: 'Preencha seu e-mail e senha para entrar.' };
   }
 
-  const sb = getSupabaseClient();
-  let { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error && String(error.message || '').toLowerCase().includes('email not confirmed')) {
-    const retryConfirm = await sb.auth.signUp({ email, password });
-    if (retryConfirm.data?.session && retryConfirm.data?.user) {
-      data = { user: retryConfirm.data.user, session: retryConfirm.data.session };
-      error = null;
-    }
-  }
-  if (error || !data?.user) {
-    const msg = String(error?.message || '').toLowerCase();
-    if (msg.includes('email not confirmed')) {
-      return { error: 'Confirme seu e-mail antes de acessar o painel.' };
-    }
-    if (msg.includes('invalid login credentials')) {
-      return { error: 'E-mail ou senha inválidos. Verifique suas credenciais.' };
-    }
-    return { error: toFriendlySupabaseError(error, 'Não foi possível autenticar.') };
-  }
-
   try {
-    const session = await resolveProfileSession(data.user.id, data.user.email || email);
+    const resp = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as AuthEndpointResponse;
+    if (!resp.ok || !data?.session || !data?.supabase?.url || !data?.supabase?.publishableKey) {
+      return {
+        error: data?.error || 'E-mail ou senha inválidos. Verifique suas credenciais.',
+      };
+    }
+    const session = await applyRuntimeAuthSession(data);
     return { session };
   } catch (err: any) {
-    return { error: toFriendlySupabaseError(err, 'Erro ao carregar perfil da empresa.') };
-  }
-}
-
-export async function signUpWithSupabase(payload: {
-  companyName: string;
-  ownerName: string;
-  email: string;
-  password: string;
-}): Promise<{ session?: AuthSession; error?: string; needsEmailConfirmation?: boolean }> {
-  const email = payload.email.trim().toLowerCase();
-  const companyName = payload.companyName.trim();
-  const ownerName = payload.ownerName.trim() || companyName;
-  const password = payload.password.trim();
-
-  if (!companyName || !email || password.length < 6) {
     return {
-      error: 'Preencha empresa, e-mail válido e senha com no mínimo 6 caracteres.',
+      error: toFriendlySupabaseError(err, 'Falha de conexão com o servidor de autenticação.'),
     };
   }
-
-  const sb = getSupabaseClient();
-  const { data, error } = await sb.auth.signUp({
-    email,
-    password,
-    options: {
-      data: {
-        company_name: companyName,
-        owner_name: ownerName,
-      },
-    },
-  });
-
-  if (error) {
-    return { error: toFriendlySupabaseError(error, 'Não foi possível criar a conta.') };
-  }
-
-  if (!data.session && data.user) {
-    // Attempt immediate sign-in in case auto-confirm completed asynchronously
-    const retry = await sb.auth.signInWithPassword({ email, password });
-    if (retry.data?.session && retry.data?.user) {
-      const session = await resolveProfileSession(retry.data.user.id, email);
-      return { session };
-    }
-    return {
-      needsEmailConfirmation: true,
-      error: 'Conta criada! Verifique sua caixa de entrada para confirmar o e-mail e fazer login.',
-    };
-  }
-
-  if (data.user) {
-    try {
-      const session = await resolveProfileSession(data.user.id, email);
-      return { session };
-    } catch (err: any) {
-      return { error: toFriendlySupabaseError(err, 'Conta criada, mas perfil não carregou.') };
-    }
-  }
-
-  return { error: 'Não foi possível concluir o cadastro.' };
 }
 
 export async function signOutSupabase(): Promise<void> {
-  const sb = getSupabaseClient();
-  await sb.auth.signOut();
+  try {
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+  } catch {
+    // ignore network error during logout
+  }
+  try {
+    if (hasRuntimeSupabaseConfig()) {
+      const sb = getSupabaseClient();
+      await sb.auth.signOut();
+    }
+  } catch {
+    // ignore client signout error
+  } finally {
+    clearRuntimeSupabase();
+  }
 }
 
 export async function loadCompanyDatabaseFromSupabase(
@@ -838,7 +778,7 @@ export async function dbCreateOrder(
   // Regra 5.1: Toda OS nasce obrigatoriamente como "Não Pago", independentemente
   // da forma de pagamento selecionada. Só muda para "Pago" ao clicar em "Marcar como pago".
   const payStatus = 'nao_pago' as const;
-  const dueDate = payload.dueDate?.trim() ? payload.dueDate.slice(0, 10) : addDays(today, days);
+  const dueDate = addDays(today, days);
   const paidAt = null;
   const hist = [{ stage: payload.stage, timestamp: payload.stageUpdatedAt }];
 
@@ -847,17 +787,14 @@ export async function dbCreateOrder(
     .insert({
       id: generateUuid(),
       empresa_id: empresaId,
-      numero_os: numeroOs || 'AUTO',
+      numero_os: numeroOs.trim() || 'AUTO',
       cliente_empresa_id: payload.companyUuid || null,
       cliente_codigo_legado: payload.companyId,
       cliente_nome: payload.companyName,
       cliente_telefone: payload.companyPhone,
       descricao_ferramenta: payload.toolDescription,
-      blade_meters:
-        payload.bladeMeters != null && Number.isFinite(Number(payload.bladeMeters)) && Number(payload.bladeMeters) > 0
-          ? Number(payload.bladeMeters)
-          : null,
-      wood_mm: payload.woodMm || null,
+      blade_meters: null,
+      wood_mm: null,
       valor: roundCurrencyBRL(payload.amount),
       forma_pagamento: payload.paymentModality,
       status_pagamento: payStatus,
@@ -883,14 +820,13 @@ export async function dbUpdateOrderFull(
   empresaId: string,
   orderUuid: string,
   payload: {
+    numeroOs?: string;
+    previousNumeroOs?: string;
     companyId: string;
     companyUuid?: string;
     companyName: string;
     companyPhone: string;
     toolDescription: string;
-    bladeMeters?: number | null;
-    woodMm?: 15 | 18 | 22 | null;
-    dueDate?: string;
     amount: number;
     paymentModality: PaymentModality;
     stage: ProductionStage;
@@ -902,24 +838,20 @@ export async function dbUpdateOrderFull(
 ): Promise<DieOrder> {
   const sb = getSupabaseClient();
   const nextVersion = (Number(payload.currentVersion) || 1) + 1;
+  const trimmedOs = payload.numeroOs?.trim();
   const updateBody: Record<string, unknown> = {
     cliente_empresa_id: payload.companyUuid || null,
     cliente_codigo_legado: payload.companyId,
     cliente_nome: payload.companyName,
     cliente_telefone: payload.companyPhone,
     descricao_ferramenta: payload.toolDescription,
-    blade_meters:
-      payload.bladeMeters != null && Number.isFinite(Number(payload.bladeMeters)) && Number(payload.bladeMeters) > 0
-        ? Number(payload.bladeMeters)
-        : null,
-    wood_mm: payload.woodMm || null,
     valor: roundCurrencyBRL(payload.amount),
     forma_pagamento: payload.paymentModality,
     etapa: payload.stage,
     version: nextVersion,
   };
-  if (payload.dueDate?.trim()) {
-    updateBody.data_vencimento = payload.dueDate.slice(0, 10);
+  if (trimmedOs) {
+    updateBody.numero_os = trimmedOs;
   }
   if (payload.stageChanged) {
     updateBody.etapa_atualizada_em = payload.stageUpdatedAt;
@@ -938,6 +870,34 @@ export async function dbUpdateOrderFull(
     .single();
 
   if (error) throw new Error(toFriendlySupabaseError(error, 'Erro ao atualizar Ordem de Serviço.'));
+
+  if (
+    payload.previousNumeroOs &&
+    trimmedOs &&
+    payload.previousNumeroOs !== trimmedOs
+  ) {
+    await Promise.all([
+      sb
+        .from('entregas')
+        .update({ numero_os: trimmedOs })
+        .eq('empresa_id', empresaId)
+        .eq('numero_os', payload.previousNumeroOs)
+        .is('deleted_at', null),
+      sb
+        .from('retornos')
+        .update({ numero_os: trimmedOs })
+        .eq('empresa_id', empresaId)
+        .eq('numero_os', payload.previousNumeroOs)
+        .is('deleted_at', null),
+      sb
+        .from('notas')
+        .update({ os_numero: trimmedOs })
+        .eq('empresa_id', empresaId)
+        .eq('os_numero', payload.previousNumeroOs)
+        .is('deleted_at', null),
+    ]);
+  }
+
   return mapOrderRow(data);
 }
 
@@ -2068,7 +2028,7 @@ export async function dbSoftDeleteInvestment(empresaId: string, dbUuid: string):
 }
 
 // ============================================================================
-// EQUIPE (Edge Function manage-team - sem service_role no frontend)
+// EQUIPE (Edge Function manage-team - execução privilegiada apenas no servidor)
 // ============================================================================
 
 export async function invokeManageTeam(body: Record<string, unknown>): Promise<any> {
@@ -2134,10 +2094,212 @@ export async function dbLoadSettingsAndBackups(empresaId: string): Promise<{
       retencao_diaria: cfgRes.data?.retencao_diaria ?? 30,
       retencao_mensal: cfgRes.data?.retencao_mensal ?? 12,
       backup_automatico: cfgRes.data?.backup_automatico ?? true,
+      preferencias: cfgRes.data?.preferencias || {},
       updated_at: cfgRes.data?.updated_at,
     },
     backups: (bkpRes.data || []) as BackupRecord[],
     logs: (logsRes.data || []) as BackupLogRecord[],
+  };
+}
+
+export async function dbUpdateAccountProfile(
+  userId: string,
+  currentEmail: string,
+  payload: { ownerName: string; email: string }
+): Promise<{ ownerName: string; email: string; emailChangeNotice?: string }> {
+  const cleanName = payload.ownerName.trim();
+  const cleanEmail = payload.email.trim().toLowerCase();
+  const prevEmail = currentEmail.trim().toLowerCase();
+
+  if (!cleanName) {
+    throw new Error('Informe o nome de exibição.');
+  }
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Informe um e-mail válido.');
+  }
+
+  const sb = getSupabaseClient();
+  const { error: perfilErr } = await sb
+    .from('perfis')
+    .update({
+      nome: cleanName,
+      email: cleanEmail,
+    })
+    .eq('id', userId)
+    .is('deleted_at', null);
+
+  if (perfilErr) {
+    throw new Error(
+      toFriendlySupabaseError(perfilErr, 'Erro ao atualizar perfil do usuário.')
+    );
+  }
+
+  const emailChanged = cleanEmail !== prevEmail;
+  const { data: authData, error: authErr } = await sb.auth.updateUser({
+    data: { owner_name: cleanName },
+    ...(emailChanged ? { email: cleanEmail } : {}),
+  });
+
+  if (authErr) {
+    throw new Error(
+      toFriendlySupabaseError(authErr, 'Erro ao atualizar dados de autenticação.')
+    );
+  }
+
+  const confirmedEmail = (authData?.user?.email || '').trim().toLowerCase();
+  const emailChangeNotice =
+    emailChanged && confirmedEmail !== cleanEmail
+      ? 'E-mail de confirmação enviado para o novo endereço. Confirme para concluir a troca de login.'
+      : undefined;
+
+  return {
+    ownerName: cleanName,
+    email: cleanEmail,
+    emailChangeNotice,
+  };
+}
+
+export async function dbChangeAccountPassword(
+  currentEmail: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  if (!currentPassword) {
+    throw new Error('Informe sua senha atual.');
+  }
+  if (!newPassword || newPassword.trim().length < 6) {
+    throw new Error('A nova senha deve ter pelo menos 6 caracteres.');
+  }
+
+  try {
+    const resp = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        currentPassword,
+        newPassword,
+      }),
+    });
+
+    if (resp.status !== 404 && resp.status !== 405) {
+      if (resp.ok) {
+        await restoreSupabaseSession().catch(() => null);
+        return;
+      }
+      let errMsg = 'Não foi possível alterar a senha.';
+      try {
+        const parsed = await resp.json();
+        if (parsed?.error) errMsg = String(parsed.error);
+      } catch {
+        // ignore JSON parse fallback
+      }
+      throw new Error(errMsg);
+    }
+  } catch (err: any) {
+    if (err && !(err instanceof TypeError)) {
+      throw err;
+    }
+  }
+
+  if (!hasRuntimeSupabaseConfig()) {
+    throw new Error('Sessão Supabase não inicializada.');
+  }
+
+  const sb = getSupabaseClient();
+  const { error: signInErr } = await sb.auth.signInWithPassword({
+    email: currentEmail.trim().toLowerCase(),
+    password: currentPassword,
+  });
+  if (signInErr) {
+    throw new Error('Senha atual incorreta.');
+  }
+
+  const { error: updateErr } = await sb.auth.updateUser({
+    password: newPassword,
+  });
+  if (updateErr) {
+    throw new Error(
+      toFriendlySupabaseError(updateErr, 'Não foi possível atualizar a senha.')
+    );
+  }
+}
+
+export async function dbUpdateCompanyIdentity(
+  empresaId: string,
+  payload: { nome: string; cnpj?: string; telefone?: string; endereco?: string }
+): Promise<{
+  nome: string;
+  cnpj: string;
+  telefone: string;
+  endereco: string;
+  preferencias: Record<string, unknown>;
+}> {
+  const nome = payload.nome.trim();
+  if (!nome) {
+    throw new Error('Informe o nome da empresa.');
+  }
+  const cnpj = (payload.cnpj || '').trim();
+  const telefone = (payload.telefone || '').trim();
+  const endereco = (payload.endereco || '').trim();
+
+  const sb = getSupabaseClient();
+  const { error: empErr } = await sb
+    .from('empresas')
+    .update({ nome })
+    .eq('id', empresaId)
+    .is('deleted_at', null);
+
+  if (empErr) {
+    throw new Error(
+      toFriendlySupabaseError(empErr, 'Erro ao atualizar nome da empresa.')
+    );
+  }
+
+  const { data: existingCfg } = await sb
+    .from('configuracoes_empresa')
+    .select('preferencias')
+    .eq('empresa_id', empresaId)
+    .maybeSingle();
+
+  const existingPrefs =
+    existingCfg?.preferencias && typeof existingCfg.preferencias === 'object'
+      ? (existingCfg.preferencias as Record<string, unknown>)
+      : {};
+
+  const nextPrefs: Record<string, unknown> = {
+    ...existingPrefs,
+    brand_identity: {
+      cnpj,
+      telefone,
+      endereco,
+    },
+  };
+
+  const { error: cfgErr } = await sb
+    .from('configuracoes_empresa')
+    .upsert(
+      {
+        empresa_id: empresaId,
+        preferencias: nextPrefs,
+      },
+      { onConflict: 'empresa_id' }
+    );
+
+  if (cfgErr) {
+    throw new Error(
+      toFriendlySupabaseError(cfgErr, 'Erro ao salvar identidade da empresa.')
+    );
+  }
+
+  return {
+    nome,
+    cnpj,
+    telefone,
+    endereco,
+    preferencias: nextPrefs,
   };
 }
 

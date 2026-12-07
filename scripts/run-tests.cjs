@@ -452,15 +452,142 @@ async function runUnitTests() {
   assert.equal(partLegacy.allFinished[1].id, 'OS-LEG-DEC');
 
   console.log('[PASS] 9. FIFO queue keeps 15 newest finished orders and archives older ones in Facas Armazenadas');
+
+  // 10. Deliveries & Warranty Returns archiving (> 10 newest -> Facas Armazenadas)
+  assert.equal(financeEngine.MAX_RECENT_OPERATIONAL_ITEMS, 10);
+
+  const deliveries13 = Array.from({ length: 13 }, (_, i) => {
+    const num = i + 1;
+    const day = String(num).padStart(2, '0');
+    return {
+      id: `ENT-${String(num).padStart(3, '0')}`,
+      orderId: `OS-${String(num).padStart(3, '0')}`,
+      toolDescription: `Faca Entrega ${num}`,
+      companyName: `Cliente ${num}`,
+      method: 'uber_flash',
+      carrierOrPersonName: `Portador ${num}`,
+      dispatchedAt: `2026-11-${day} 14:30`,
+    };
+  });
+  const delPart = financeEngine.partitionDeliveries(deliveries13, financeEngine.MAX_RECENT_OPERATIONAL_ITEMS);
+  assert.equal(delPart.allSorted.length, 13);
+  assert.equal(delPart.recentDeliveries.length, 10);
+  assert.equal(delPart.storedDeliveries.length, 3);
+  assert.deepEqual(
+    delPart.recentDeliveries.map((d) => d.id),
+    ['ENT-013', 'ENT-012', 'ENT-011', 'ENT-010', 'ENT-009', 'ENT-008', 'ENT-007', 'ENT-006', 'ENT-005', 'ENT-004']
+  );
+  assert.deepEqual(
+    delPart.storedDeliveries.map((d) => d.id),
+    ['ENT-003', 'ENT-002', 'ENT-001']
+  );
+
+  const returns12 = Array.from({ length: 12 }, (_, i) => {
+    const num = i + 1;
+    const day = String(num).padStart(2, '0');
+    return {
+      id: `RET-${String(num).padStart(3, '0')}`,
+      orderId: `OS-${String(num).padStart(3, '0')}`,
+      companyName: `Cliente ${num}`,
+      toolDescription: `Faca Retorno ${num}`,
+      reason: 'Ajuste de vinco',
+      technicalAction: 'Calibragem',
+      adjustmentAmount: 0,
+      status: 'em_analise',
+      createdAt: `2026-11-${day}`,
+      updatedAt: `2026-11-${day}T10:00:00.000Z`,
+    };
+  });
+  const retPart = financeEngine.partitionWarrantyReturns(returns12, financeEngine.MAX_RECENT_OPERATIONAL_ITEMS);
+  assert.equal(retPart.allSorted.length, 12);
+  assert.equal(retPart.recentReturns.length, 10);
+  assert.equal(retPart.storedReturns.length, 2);
+  assert.deepEqual(
+    retPart.recentReturns.map((r) => r.id),
+    ['RET-012', 'RET-011', 'RET-010', 'RET-009', 'RET-008', 'RET-007', 'RET-006', 'RET-005', 'RET-004', 'RET-003']
+  );
+  assert.deepEqual(
+    retPart.storedReturns.map((r) => r.id),
+    ['RET-002', 'RET-001']
+  );
+  console.log('[PASS] 10. Deliveries & Returns partition keeps 10 newest and moves 11th+ into Facas Armazenadas');
+
+  // 11. Export Engine (.CSV, .XLSX OpenXML ZIP, Full Backup .JSON with SHA-256 & zero passwords)
+  const exportEngine = loadTsModule('utils/exportEngine.ts');
+  const sampleCsv = exportEngine.buildCsvContent(['Item', 'Valor'], [['Faca A', 1234.5]]);
+  assert.ok(sampleCsv.startsWith('\uFEFF'), 'Export CSV missing UTF-8 BOM');
+  assert.ok(sampleCsv.includes('"Item";"Valor"'), 'Export CSV missing semicolon header');
+  assert.ok(sampleCsv.includes('"1234,50"'), 'Export CSV missing pt-BR comma decimal');
+
+  const xlsxBytes = exportEngine.buildXlsxBytes('Teste', ['Col1', 'Valor'], [['Qualifacas', 450.75]]);
+  assert.equal(xlsxBytes[0], 0x50, 'XLSX ZIP signature byte 0');
+  assert.equal(xlsxBytes[1], 0x4b, 'XLSX ZIP signature byte 1');
+  assert.equal(xlsxBytes[2], 0x03, 'XLSX ZIP signature byte 2');
+  assert.equal(xlsxBytes[3], 0x04, 'XLSX ZIP signature byte 3');
+  const xlsxRawText = Buffer.from(xlsxBytes).toString('utf8');
+  assert.ok(xlsxRawText.includes('[Content_Types].xml'));
+  assert.ok(xlsxRawText.includes('xl/workbook.xml'));
+  assert.ok(xlsxRawText.includes('xl/worksheets/sheet1.xml'));
+  assert.ok(xlsxRawText.includes('Qualifacas'));
+  assert.ok(xlsxRawText.includes('<v>450.75</v>'));
+
+  const capturedBlobs = [];
+  const origDocument = global.document;
+  const origUrlCreate = global.URL.createObjectURL;
+  const origUrlRevoke = global.URL.revokeObjectURL;
+  try {
+    global.URL.createObjectURL = (b) => {
+      capturedBlobs.push(b);
+      return 'blob:test';
+    };
+    global.URL.revokeObjectURL = () => {};
+    global.document = {
+      createElement: () => ({ href: '', download: '', click() {} }),
+      body: { appendChild() {}, removeChild() {} },
+    };
+    await exportEngine.downloadFullBackupJson(
+      {
+        version: 6,
+        company_id: 'emp-1',
+        companies: [{ id: 'EMP-001', corporateName: 'Grafica X', cnpj: '11.222.333/0001-81', phone: '62999999999', contactName: 'Ana' }],
+        orders: [makeMockOrder()],
+        deliveries: [],
+        returns: [],
+        stock: [],
+        stockMovements: [],
+        notas: [],
+        despesas: [],
+        serviceProviders: [],
+        payrollEmployees: [],
+        investments: [],
+        employees: [{ id: 'USR-1', company_id: 'emp-1', companyName: 'QUALIFACAS', ownerName: 'Wender', email: 'w@test.com', password: 'secret-should-strip', role: 'admin', createdAt: '2026-12-07' }],
+      },
+      { companyName: 'QUALIFACAS', cnpj: '14.528.910/0001-42' }
+    );
+  } finally {
+    global.document = origDocument;
+    global.URL.createObjectURL = origUrlCreate;
+    global.URL.revokeObjectURL = origUrlRevoke;
+  }
+  assert.equal(capturedBlobs.length, 1);
+  const backupJsonText = await capturedBlobs[0].text();
+  assert.ok(!backupJsonText.includes('secret-should-strip'), 'JSON backup must strip employee passwords');
+  const parsedBackup = JSON.parse(backupJsonText);
+  assert.equal(parsedBackup.companyIdentity.companyName, 'QUALIFACAS');
+  assert.equal(parsedBackup.orders.length, 1);
+  assert.match(parsedBackup.sha256, /^[0-9a-f]{64}$/, 'JSON backup must include SHA-256 hex digest');
+  console.log('[PASS] 11. Export Engine (.CSV BOM/;, .XLSX OpenXML ZIP, Full JSON SHA-256 without passwords)');
 }
 
 async function runLiveSupabaseSmokeCheck() {
   console.log('\n--- PART B: Live Supabase Auth/RLS/Despesas/Backup Integration Check ---');
-  const sbMod = loadTsModule('services/supabaseClient.ts', {
-    '@supabase/supabase-js': { createClient },
-  });
-  const url = sbMod.DEFAULT_SUPABASE_URL;
-  const anonKey = sbMod.DEFAULT_SUPABASE_PUBLISHABLE_KEY;
+  const { loadEnvFile } = require('./securityMiddleware.cjs');
+  loadEnvFile(ROOT);
+
+  const url = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const anonKey = String(process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
+  assert.ok(url, 'SUPABASE_URL deve estar definida no ambiente ou .env');
+  assert.ok(anonKey, 'SUPABASE_PUBLISHABLE_KEY deve estar definida no ambiente ou .env');
   assert.ok(!anonKey.includes('service_role'), 'Frontend key must never contain service_role');
 
   const sbA = createClient(url, anonKey, {

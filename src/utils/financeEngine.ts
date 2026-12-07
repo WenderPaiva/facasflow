@@ -1,5 +1,6 @@
 import {
   DeliveryMethod,
+  DeliveryRecord,
   DieOrder,
   ExpenseCategoryKey,
   ExpenseDisplayStatus,
@@ -10,6 +11,7 @@ import {
   PaymentStatus,
   ProductionStage,
   ReturnStatus,
+  WarrantyReturnRecord,
 } from '../types/order';
 
 export const PRODUCTION_STAGES: {
@@ -963,8 +965,14 @@ export function resolveMonthPaymentDate(yearMonth: string, day: number): string 
 }
 
 export const MAX_RECENT_FINISHED_ORDERS = 15;
+export const MAX_RECENT_OPERATIONAL_ITEMS = 10;
 
 const STAGE_STAMP_BR_REGEX = /^(\d{2})\/(\d{2})\s+às\s+(\d{2}):(\d{2})$/;
+const YMD_SPACE_TIME_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/;
+const YMD_SIMPLE_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const BR_DATE_TIME_REGEX =
+  /^(\d{2})\/(\d{2})\/(\d{4})(?:[,\s]+(?:às\s+)?(\d{2}):(\d{2})(?::(\d{2}))?)?$/;
 
 function extractYearMonth(raw?: string): { year: number; month: number } | null {
   if (!raw) return null;
@@ -1082,5 +1090,198 @@ export function partitionFinishedOrders(
     allFinished: sorted,
     recentFinished: sorted.slice(0, safeLimit),
     storedFinished: sorted.slice(safeLimit),
+  };
+}
+
+function extractIdSequenceNumber(id?: string): number {
+  const digits = String(id || '').replace(/\D/g, '');
+  if (!digits) return 0;
+  const parsed = parseInt(digits, 10);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function parseOperationalTimestampMs(
+  raw?: string,
+  referenceRaw?: string,
+  yearDirection: 'forward' | 'backward' = 'forward'
+): number {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return 0;
+
+  const ymdSpaceMatch = YMD_SPACE_TIME_REGEX.exec(trimmed);
+  if (ymdSpaceMatch) {
+    const year = Number(ymdSpaceMatch[1]);
+    const month = Number(ymdSpaceMatch[2]);
+    const day = Number(ymdSpaceMatch[3]);
+    const hour = Number(ymdSpaceMatch[4]);
+    const minute = Number(ymdSpaceMatch[5]);
+    const second = Number(ymdSpaceMatch[6] || 0);
+    if (
+      month >= 1 &&
+      month <= 12 &&
+      day >= 1 &&
+      day <= 31 &&
+      hour <= 23 &&
+      minute <= 59 &&
+      second <= 59
+    ) {
+      const utcMs = Date.UTC(year, month - 1, day, hour + 3, minute, second);
+      if (Number.isFinite(utcMs) && utcMs > 0) return utcMs;
+    }
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+    const isoParsed = Date.parse(trimmed);
+    if (Number.isFinite(isoParsed) && isoParsed > 0) {
+      return isoParsed;
+    }
+  }
+
+  const ymdSimpleMatch = YMD_SIMPLE_REGEX.exec(trimmed);
+  if (ymdSimpleMatch) {
+    const year = Number(ymdSimpleMatch[1]);
+    const month = Number(ymdSimpleMatch[2]);
+    const day = Number(ymdSimpleMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const utcMs = Date.UTC(year, month - 1, day, 3, 0);
+      if (Number.isFinite(utcMs) && utcMs > 0) return utcMs;
+    }
+  }
+
+  const brMatch = BR_DATE_TIME_REGEX.exec(trimmed);
+  if (brMatch) {
+    const day = Number(brMatch[1]);
+    const month = Number(brMatch[2]);
+    const year = Number(brMatch[3]);
+    const hour = brMatch[4] !== undefined ? Number(brMatch[4]) : 0;
+    const minute = brMatch[5] !== undefined ? Number(brMatch[5]) : 0;
+    const second = brMatch[6] !== undefined ? Number(brMatch[6]) : 0;
+    if (
+      month >= 1 &&
+      month <= 12 &&
+      day >= 1 &&
+      day <= 31 &&
+      hour <= 23 &&
+      minute <= 59 &&
+      second <= 59
+    ) {
+      const utcMs = Date.UTC(year, month - 1, day, hour + 3, minute, second);
+      if (Number.isFinite(utcMs) && utcMs > 0) return utcMs;
+    }
+  }
+
+  const stampMatch = STAGE_STAMP_BR_REGEX.exec(trimmed);
+  if (stampMatch) {
+    const day = Number(stampMatch[1]);
+    const month = Number(stampMatch[2]);
+    const hour = Number(stampMatch[3]);
+    const minute = Number(stampMatch[4]);
+    const refYm = extractYearMonth(referenceRaw);
+    let year = refYm?.year ?? new Date().getUTCFullYear();
+    if (refYm) {
+      if (yearDirection === 'forward' && month < refYm.month) {
+        year += 1;
+      } else if (yearDirection === 'backward' && month > refYm.month) {
+        year -= 1;
+      }
+    }
+    if (
+      month >= 1 &&
+      month <= 12 &&
+      day >= 1 &&
+      day <= 31 &&
+      hour <= 23 &&
+      minute <= 59
+    ) {
+      const utcMs = Date.UTC(year, month - 1, day, hour + 3, minute);
+      if (Number.isFinite(utcMs) && utcMs > 0) return utcMs;
+    }
+  }
+
+  const fallback = Date.parse(trimmed);
+  return Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
+}
+
+export function getDeliveryTimestampMs(delivery: DeliveryRecord): number {
+  return parseOperationalTimestampMs(delivery.dispatchedAt);
+}
+
+export function partitionDeliveries(
+  deliveries: DeliveryRecord[],
+  limit: number = MAX_RECENT_OPERATIONAL_ITEMS
+): {
+  allSorted: DeliveryRecord[];
+  recentDeliveries: DeliveryRecord[];
+  storedDeliveries: DeliveryRecord[];
+} {
+  const safeLimit = Math.max(
+    0,
+    Math.floor(Number.isFinite(limit) ? limit : MAX_RECENT_OPERATIONAL_ITEMS)
+  );
+  const tsMap = new Map<DeliveryRecord, number>();
+  for (const delivery of deliveries) {
+    tsMap.set(delivery, getDeliveryTimestampMs(delivery));
+  }
+
+  const sorted = [...deliveries].sort((a, b) => {
+    const tsDiff = (tsMap.get(b) ?? 0) - (tsMap.get(a) ?? 0);
+    if (tsDiff !== 0) return tsDiff;
+    return extractIdSequenceNumber(b.id) - extractIdSequenceNumber(a.id);
+  });
+
+  return {
+    allSorted: sorted,
+    recentDeliveries: sorted.slice(0, safeLimit),
+    storedDeliveries: sorted.slice(safeLimit),
+  };
+}
+
+export function getReturnTimestampMs(ret: WarrantyReturnRecord): number {
+  const createdTs = parseOperationalTimestampMs(
+    ret.createdAt,
+    ret.updatedAt,
+    'backward'
+  );
+  if (createdTs > 0) return createdTs;
+  return parseOperationalTimestampMs(ret.updatedAt, ret.createdAt, 'forward');
+}
+
+export function partitionWarrantyReturns(
+  returns: WarrantyReturnRecord[],
+  limit: number = MAX_RECENT_OPERATIONAL_ITEMS
+): {
+  allSorted: WarrantyReturnRecord[];
+  recentReturns: WarrantyReturnRecord[];
+  storedReturns: WarrantyReturnRecord[];
+} {
+  const safeLimit = Math.max(
+    0,
+    Math.floor(Number.isFinite(limit) ? limit : MAX_RECENT_OPERATIONAL_ITEMS)
+  );
+  const createdTsMap = new Map<WarrantyReturnRecord, number>();
+  const updatedTsMap = new Map<WarrantyReturnRecord, number>();
+
+  for (const ret of returns) {
+    createdTsMap.set(ret, getReturnTimestampMs(ret));
+    updatedTsMap.set(
+      ret,
+      parseOperationalTimestampMs(ret.updatedAt, ret.createdAt, 'forward')
+    );
+  }
+
+  const sorted = [...returns].sort((a, b) => {
+    const createdDiff = (createdTsMap.get(b) ?? 0) - (createdTsMap.get(a) ?? 0);
+    if (createdDiff !== 0) return createdDiff;
+
+    const updatedDiff = (updatedTsMap.get(b) ?? 0) - (updatedTsMap.get(a) ?? 0);
+    if (updatedDiff !== 0) return updatedDiff;
+
+    return extractIdSequenceNumber(b.id) - extractIdSequenceNumber(a.id);
+  });
+
+  return {
+    allSorted: sorted,
+    recentReturns: sorted.slice(0, safeLimit),
+    storedReturns: sorted.slice(safeLimit),
   };
 }

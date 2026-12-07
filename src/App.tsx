@@ -6,7 +6,6 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
-import { AuthLoginScreen } from './components/AuthLoginScreen';
 import { BentoOverviewSection } from './components/BentoOverviewSection';
 import { CompaniesCrmSection } from './components/CompaniesCrmSection';
 import { DeliveriesLogisticsSection } from './components/DeliveriesLogisticsSection';
@@ -30,11 +29,15 @@ import {
   publishRealtimeUpdate,
   subscribeToCompanyRealtime,
 } from './services/realtimeEngine';
-import { getSupabaseClient } from './services/supabaseClient';
+import {
+  getSupabaseClient,
+  hasRuntimeSupabaseConfig,
+} from './services/supabaseClient';
 import {
   dbBulkSoftDeleteDeliveries,
   dbBulkSoftDeleteOrders,
   dbBulkSoftDeleteReturns,
+  dbChangeAccountPassword,
   dbCreateCompany,
   dbCreateDelivery,
   dbCreateExpense,
@@ -62,7 +65,9 @@ import {
   dbSoftDeleteReturn,
   dbSoftDeleteStockItem,
   dbSyncCollaboratorExpense,
+  dbUpdateAccountProfile,
   dbUpdateCompany,
+  dbUpdateCompanyIdentity,
   dbUpdateCompanySettings,
   dbUpdateExpense,
   dbUpdateInvestment,
@@ -348,10 +353,9 @@ export const App: React.FC = () => {
     }, 15000);
   }, [settingsState.settings.backup_automatico, refreshSettingsAndBackups]);
 
-  // Restore active Supabase session on mount & listen for auth changes (never wipes data!)
+  // Restore active session from secure HTTP-only cookie on mount (never calls getSupabaseClient before restore!)
   useEffect(() => {
     let mounted = true;
-    const sb = getSupabaseClient();
 
     restoreSupabaseSession()
       .then(async (restored) => {
@@ -367,6 +371,29 @@ export const App: React.FC = () => {
       .finally(() => {
         if (mounted) setAuthChecking(false);
       });
+
+    return () => {
+      mounted = false;
+      if (autoBackupTimerRef.current) {
+        window.clearTimeout(autoBackupTimerRef.current);
+      }
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      if (moveErrorTimerRef.current) {
+        window.clearTimeout(moveErrorTimerRef.current);
+      }
+      if (printTimerRef.current) {
+        window.clearTimeout(printTimerRef.current);
+      }
+    };
+  }, [hydrateFromSupabase]);
+
+  // Attach Supabase auth listener only after runtime credentials & session are initialized
+  useEffect(() => {
+    if (!session?.userId || !hasRuntimeSupabaseConfig()) return;
+    let mounted = true;
+    const sb = getSupabaseClient();
 
     const { data: authListener } = sb.auth.onAuthStateChange((event) => {
       if (!mounted) return;
@@ -395,20 +422,8 @@ export const App: React.FC = () => {
     return () => {
       mounted = false;
       authListener?.subscription?.unsubscribe();
-      if (autoBackupTimerRef.current) {
-        window.clearTimeout(autoBackupTimerRef.current);
-      }
-      if (toastTimerRef.current) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-      if (moveErrorTimerRef.current) {
-        window.clearTimeout(moveErrorTimerRef.current);
-      }
-      if (printTimerRef.current) {
-        window.clearTimeout(printTimerRef.current);
-      }
     };
-  }, [hydrateFromSupabase]);
+  }, [session?.userId]);
 
   const isNewerOrder = (incoming: DieOrder, local?: DieOrder): boolean => {
     if (!local) return true;
@@ -483,6 +498,27 @@ export const App: React.FC = () => {
   }, [session?.empresaId, session?.company_id, session?.role]);
 
   const handleAuthenticated = async (newSession: AuthSession) => {
+    if (typeof window !== 'undefined') {
+      const cleanPath = (window.location.pathname || '/')
+        .replace(/^\/qualifacas/, '')
+        .replace(/\/+$/, '') || '/';
+      const dashboardPaths = new Set([
+        '/dashboard',
+        '/visao-geral',
+        '/esteira',
+        '/empresas',
+        '/entregas',
+        '/retornos',
+        '/estoque',
+        '/notas',
+        '/financeiro',
+        '/equipe',
+        '/configuracoes',
+      ]);
+      if (cleanPath === '/' || !dashboardPaths.has(cleanPath)) {
+        window.history.replaceState({}, '', '/dashboard');
+      }
+    }
     setSession(newSession);
     setSelectedCompanyId(null);
     setActiveSection(newSession.role === 'admin' ? 'bento_home' : 'esteira');
@@ -534,18 +570,15 @@ export const App: React.FC = () => {
       logs: [],
       loading: false,
     });
+    if (typeof window !== 'undefined') {
+      window.history.replaceState({}, '', '/');
+    }
   }, []);
 
   const handleSelectSection = useCallback(
     (target: ActiveSection) => {
       const currentSession = sessionRef.current;
       if (!currentSession || currentSession.role === 'cliente') {
-        return;
-      }
-      if (target === 'configuracoes' && !currentSession.isSuperAdmin) {
-        setActiveSection(
-          currentSession.role === 'operador' ? 'esteira' : 'bento_home'
-        );
         return;
       }
       if (
@@ -731,20 +764,21 @@ export const App: React.FC = () => {
         existingComp = newCompCreated;
       }
 
-      const createdOrder = await dbCreateOrder(empresaId, 'AUTO', {
-        companyId: existingComp.id,
-        companyUuid: existingComp.dbUuid,
-        companyName: existingComp.corporateName,
-        companyPhone: existingComp.phone || payload.companyPhone,
-        toolDescription: payload.toolDescription,
-        bladeMeters: payload.bladeMeters ?? null,
-        woodMm: payload.woodMm ?? null,
-        dueDate: payload.dueDate,
-        amount: payload.amount,
-        paymentModality: payload.paymentModality,
-        stage: payload.stage,
-        stageUpdatedAt: stamp,
-      });
+      const createdOrder = await dbCreateOrder(
+        empresaId,
+        payload.orderNumber?.trim() || 'AUTO',
+        {
+          companyId: existingComp.id,
+          companyUuid: existingComp.dbUuid,
+          companyName: existingComp.corporateName,
+          companyPhone: existingComp.phone || payload.companyPhone,
+          toolDescription: payload.toolDescription,
+          amount: payload.amount,
+          paymentModality: payload.paymentModality,
+          stage: payload.stage,
+          stageUpdatedAt: stamp,
+        }
+      );
 
       setDb((prev) => ({
         ...prev,
@@ -822,14 +856,13 @@ export const App: React.FC = () => {
         targetEmpresaId,
         existingOrder.dbUuid,
         {
+          numeroOs: payload.orderNumber?.trim(),
+          previousNumeroOs: orderId,
           companyId: existingComp.id,
           companyUuid: existingComp.dbUuid,
           companyName: existingComp.corporateName,
           companyPhone: existingComp.phone || payload.companyPhone,
           toolDescription: payload.toolDescription,
-          bladeMeters: payload.bladeMeters ?? null,
-          woodMm: payload.woodMm ?? null,
-          dueDate: payload.dueDate || existingOrder.dueDate,
           amount: payload.amount,
           paymentModality: payload.paymentModality,
           stage: payload.stage,
@@ -850,6 +883,7 @@ export const App: React.FC = () => {
           d.orderId === orderId
             ? {
                 ...d,
+                orderId: updatedOrder.id,
                 companyName: updatedOrder.companyName,
                 toolDescription: updatedOrder.toolDescription,
               }
@@ -859,10 +893,14 @@ export const App: React.FC = () => {
           r.orderId === orderId
             ? {
                 ...r,
+                orderId: updatedOrder.id,
                 companyName: updatedOrder.companyName,
                 toolDescription: updatedOrder.toolDescription,
               }
             : r
+        ),
+        notas: (prev.notas || []).map((n) =>
+          n.osId === orderId ? { ...n, osId: updatedOrder.id } : n
         ),
       }));
       setPrefillDeliveryOrder((prev) =>
@@ -2286,7 +2324,7 @@ export const App: React.FC = () => {
     []
   );
 
-  // Equipe (Edge Function manage-team - sem service_role no frontend)
+  // Equipe (Edge Function manage-team - execução privilegiada apenas no servidor)
   const handleAddEmployee = async (payload: {
     ownerName: string;
     email: string;
@@ -2395,7 +2433,7 @@ export const App: React.FC = () => {
         <div className="liquid-glass rounded-[28px] px-8 py-7 flex flex-col items-center gap-3 relative z-10 shadow-xl">
           <Loader2 className="w-7 h-7 animate-spin text-indigo-600" />
           <p className="text-sm font-bold text-slate-900">
-            Conectando ao FacasFlow Supabase...
+            Verificando sessão...
           </p>
         </div>
       </div>
@@ -2404,15 +2442,15 @@ export const App: React.FC = () => {
 
   if (!session) {
     return (
-      <div className="min-h-[100dvh] relative">
-        <div className="blob blob-1" />
-        <div className="blob blob-2" />
-        <div className="blob blob-3" />
-        <div className="blob blob-4" />
-        <div className="blob blob-5" />
-        <div className="relative z-10">
-          <AuthLoginScreen onAuthenticated={handleAuthenticated} />
-        </div>
+      <div className="min-h-[100dvh] bg-slate-50 text-slate-900 flex items-center justify-center px-6 py-12">
+        <main className="text-center max-w-md space-y-2">
+          <h1 className="text-5xl font-extrabold tracking-tight text-slate-900">
+            404
+          </h1>
+          <p className="text-sm font-medium text-slate-500">
+            404 — Página Não Encontrada
+          </p>
+        </main>
       </div>
     );
   }
@@ -2442,16 +2480,12 @@ export const App: React.FC = () => {
     );
   }
 
-  // Enforce RBAC + Super Admin section access
+  // Enforce RBAC section access
   const effectiveSection: ActiveSection =
-    activeSection === 'configuracoes' && !session.isSuperAdmin
-      ? session.role === 'operador'
-        ? 'esteira'
-        : 'bento_home'
-      : session.role === 'operador' &&
-          !OPERATOR_ALLOWED_SECTIONS.includes(activeSection)
-        ? 'esteira'
-        : activeSection;
+    session.role === 'operador' &&
+    !OPERATOR_ALLOWED_SECTIONS.includes(activeSection)
+      ? 'esteira'
+      : activeSection;
 
   const printPages = printJob
     ? chunkNoteItems(printJob.note.items, PEDIDO_A5_ROWS)
@@ -2576,17 +2610,6 @@ export const App: React.FC = () => {
                   onUpdateCompany={handleUpdateCompany}
                   onDeleteCompany={handleDeleteCompany}
                   onDeleteOrder={handleDeleteOrder}
-                  onAddDieForCompany={(comp, desc, val, mod) =>
-                    handleCreateOrderFull({
-                      companyId: comp.id,
-                      companyName: comp.corporateName,
-                      companyPhone: comp.phone,
-                      toolDescription: desc,
-                      amount: val,
-                      paymentModality: mod,
-                      stage: 'arquivo_recebido',
-                    })
-                  }
                 />
               )}
 
@@ -2642,6 +2665,8 @@ export const App: React.FC = () => {
                   orders={db.orders}
                   deliveries={db.deliveries}
                   prefillOrder={prefillDeliveryOrder}
+                  globalSearchQuery={searchQuery}
+                  companies={db.companies}
                   onAddDelivery={handleAddDelivery}
                   onDeleteDelivery={handleDeleteDelivery}
                 />
@@ -2651,6 +2676,8 @@ export const App: React.FC = () => {
                 <WarrantyReturnsSection
                   orders={db.orders}
                   returns={db.returns}
+                  globalSearchQuery={searchQuery}
+                  companies={db.companies}
                   onAddReturn={handleAddReturn}
                   onUpdateReturnStatus={handleUpdateReturnStatus}
                   onDeleteReturn={handleDeleteReturn}
@@ -2699,15 +2726,75 @@ export const App: React.FC = () => {
                 />
               )}
 
-              {session.isSuperAdmin &&
+              {session.role === 'admin' &&
                 effectiveSection === 'configuracoes' && (
                   <SettingsBackupsSection
+                    session={session}
+                    db={db}
+                    isSuperAdmin={Boolean(session.isSuperAdmin)}
                     empresaId={empresaId}
                     companyName={session.companyName}
                     settings={settingsState.settings}
                     backups={settingsState.backups}
                     logs={settingsState.logs}
                     loading={settingsState.loading}
+                    onSaveProfile={async (payload) => {
+                      if (!session.userId) {
+                        throw new Error('Usuário não identificado na sessão.');
+                      }
+                      const res = await dbUpdateAccountProfile(
+                        session.userId,
+                        session.email,
+                        payload
+                      );
+                      setSession((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              ownerName: res.ownerName,
+                              email: res.email,
+                            }
+                          : prev
+                      );
+                      showToast('Perfil atualizado com sucesso!');
+                      return res.emailChangeNotice
+                        ? { emailChangeNotice: res.emailChangeNotice }
+                        : undefined;
+                    }}
+                    onChangePassword={async ({ currentPassword, newPassword }) => {
+                      await dbChangeAccountPassword(
+                        session.email,
+                        currentPassword,
+                        newPassword
+                      );
+                      showToast('Senha alterada com sucesso!');
+                    }}
+                    onSaveCompanyIdentity={async (payload) => {
+                      const updated = await dbUpdateCompanyIdentity(
+                        empresaId,
+                        payload
+                      );
+                      setSession((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              companyName: updated.nome,
+                              companyCnpj: updated.cnpj,
+                              companyPhone: updated.telefone,
+                              companyAddress: updated.endereco,
+                            }
+                          : prev
+                      );
+                      setSettingsState((prev) => ({
+                        ...prev,
+                        settings: {
+                          ...prev.settings,
+                          preferencias:
+                            updated.preferencias as CompanySettingsRecord['preferencias'],
+                        },
+                      }));
+                      showToast('Identidade da empresa atualizada!');
+                    }}
                     onRefresh={() =>
                       refreshSettingsAndBackups(empresaId, session.isSuperAdmin)
                     }
@@ -2768,7 +2855,9 @@ export const App: React.FC = () => {
         )}
 
         {/* Prominent Floating Action Button ("Nova OS") - Mobile/Tablet Admin Only */}
-        {session.role === 'admin' && (
+        {session.role === 'admin' &&
+          (effectiveSection === 'bento_home' ||
+            effectiveSection === 'esteira') && (
           <button
             type="button"
             onClick={() => {
@@ -2790,6 +2879,7 @@ export const App: React.FC = () => {
               setEditingOrder(null);
             }}
             companies={db.companies}
+            existingOrders={db.orders}
             nextOrderId={nextOrderId}
             editingOrder={editingOrder}
             onSaveOrder={handleCreateOrderFull}

@@ -6,7 +6,7 @@ import {
   TenantAccount,
   UserRole,
 } from '../types/order';
-import { getSupabaseClient } from './supabaseClient';
+import { getSupabaseClient, hasRuntimeSupabaseConfig } from './supabaseClient';
 
 const SUPABASE_CONFIG_KEY = 'facasflow_supabase_config_v1';
 export const CLIENT_INSTANCE_ID = `client_${Math.random().toString(36).slice(2, 10)}`;
@@ -291,7 +291,7 @@ export function subscribeToCompanyRealtime(
   // 4. Supabase Realtime Channel (ordens_servico changes + broadcast)
   supabaseChannelChain = supabaseChannelChain
     .then(async () => {
-      if (isDisposed) return;
+      if (isDisposed || !hasRuntimeSupabaseConfig()) return;
       try {
         const client = getSupabaseClient();
         localSupabaseClient = client;

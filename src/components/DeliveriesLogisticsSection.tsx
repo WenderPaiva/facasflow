@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Loader2,
   MapPin,
@@ -9,13 +12,25 @@ import {
   Truck,
   UserCheck,
 } from 'lucide-react';
-import { DeliveryMethod, DeliveryRecord, DieOrder } from '../types/order';
-import { DELIVERY_METHOD_META, toISODate } from '../utils/financeEngine';
+import {
+  Company,
+  DeliveryMethod,
+  DeliveryRecord,
+  DieOrder,
+} from '../types/order';
+import {
+  DELIVERY_METHOD_META,
+  MAX_RECENT_OPERATIONAL_ITEMS,
+  partitionDeliveries,
+  toISODate,
+} from '../utils/financeEngine';
 
 interface DeliveriesLogisticsSectionProps {
   orders: DieOrder[];
   deliveries: DeliveryRecord[];
   prefillOrder?: DieOrder | null;
+  globalSearchQuery?: string;
+  companies?: Company[];
   onAddDelivery: (delivery: Omit<DeliveryRecord, 'id'>) => Promise<boolean> | boolean;
   onDeleteDelivery: (deliveryId: string) => Promise<void> | void;
 }
@@ -24,6 +39,8 @@ export const DeliveriesLogisticsSection: React.FC<DeliveriesLogisticsSectionProp
   orders,
   deliveries,
   prefillOrder,
+  globalSearchQuery,
+  companies = [],
   onAddDelivery,
   onDeleteDelivery,
 }) => {
@@ -42,6 +59,7 @@ export const DeliveriesLogisticsSection: React.FC<DeliveriesLogisticsSectionProp
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isStoredOpen, setIsStoredOpen] = useState(false);
 
   useEffect(() => {
     if (prefillOrder) {
@@ -93,6 +111,153 @@ export const DeliveriesLogisticsSection: React.FC<DeliveriesLogisticsSectionProp
     } finally {
       setDeletingId(null);
     }
+  };
+
+  const cleanQuery = (globalSearchQuery || '').trim().toLowerCase();
+
+  const { storedDeliveries, visibleRecent, visibleStored } = useMemo(() => {
+    const { recentDeliveries, storedDeliveries: storedList } = partitionDeliveries(
+      deliveries,
+      MAX_RECENT_OPERATIONAL_ITEMS
+    );
+
+    if (!cleanQuery) {
+      return {
+        storedDeliveries: storedList,
+        visibleRecent: recentDeliveries,
+        visibleStored: storedList,
+      };
+    }
+
+    const companyCnpjById = new Map<string, string>();
+    const companyCnpjByName = new Map<string, string>();
+    for (const comp of companies) {
+      const cnpj = (comp.cnpj || '').trim();
+      if (!cnpj) continue;
+      if (comp.id) companyCnpjById.set(comp.id, cnpj);
+      if (comp.dbUuid) companyCnpjById.set(comp.dbUuid, cnpj);
+      if (comp.corporateName) {
+        companyCnpjByName.set(comp.corporateName.trim().toLowerCase(), cnpj);
+      }
+    }
+
+    const cnpjByOrderId = new Map<string, string>();
+    for (const ord of orders) {
+      const cnpj =
+        (ord.companyId && companyCnpjById.get(ord.companyId)) ||
+        (ord.companyUuid && companyCnpjById.get(ord.companyUuid)) ||
+        (ord.companyName &&
+          companyCnpjByName.get(ord.companyName.trim().toLowerCase())) ||
+        '';
+      if (cnpj) {
+        cnpjByOrderId.set(ord.id, cnpj);
+      }
+    }
+
+    const queryDigits = cleanQuery.replace(/\D/g, '');
+    const allowDigitsCnpjMatch =
+      queryDigits.length > 0 && !/[a-zÀ-ÿ]/i.test(cleanQuery);
+
+    const matchesQuery = (del: DeliveryRecord): boolean => {
+      const cnpj =
+        cnpjByOrderId.get(del.orderId) ||
+        companyCnpjByName.get((del.companyName || '').trim().toLowerCase()) ||
+        '';
+      const cnpjDigits = cnpj.replace(/\D/g, '');
+      const matchesCnpj =
+        cnpj.toLowerCase().includes(cleanQuery) ||
+        (allowDigitsCnpjMatch && cnpjDigits.includes(queryDigits));
+
+      return (
+        del.orderId.toLowerCase().includes(cleanQuery) ||
+        del.companyName.toLowerCase().includes(cleanQuery) ||
+        matchesCnpj ||
+        del.toolDescription.toLowerCase().includes(cleanQuery) ||
+        del.carrierOrPersonName.toLowerCase().includes(cleanQuery) ||
+        (del.notes || '').toLowerCase().includes(cleanQuery) ||
+        del.dispatchedAt.toLowerCase().includes(cleanQuery)
+      );
+    };
+
+    return {
+      storedDeliveries: storedList,
+      visibleRecent: recentDeliveries.filter(matchesQuery),
+      visibleStored: storedList.filter(matchesQuery),
+    };
+  }, [deliveries, orders, companies, cleanQuery]);
+
+  const effectiveStoredOpen =
+    isStoredOpen || (Boolean(cleanQuery) && visibleStored.length > 0);
+  const totalVisibleCount = visibleRecent.length + visibleStored.length;
+
+  const renderDeliveryCard = (del: DeliveryRecord) => {
+    const meta = DELIVERY_METHOD_META[del.method];
+    const isDeleting = deletingId === del.id;
+    return (
+      <div
+        key={del.id}
+        className="p-4 rounded-2xl liquid-glass-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-300/60 font-mono text-xs font-bold text-indigo-800">
+              {del.orderId}
+            </span>
+            <span className="text-xs font-extrabold text-slate-900">
+              {del.companyName}
+            </span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta?.badgeClass}`}
+            >
+              {meta?.label}
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-800 font-semibold">
+            {del.toolDescription}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 pt-0.5">
+            <span className="flex items-center gap-1 text-slate-900 font-bold">
+              <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
+              {del.carrierOrPersonName}
+            </span>
+            {del.notes && (
+              <span className="flex items-center gap-1 text-slate-600">
+                <MapPin className="w-3 h-3" />
+                {del.notes}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+          <div className="sm:text-right font-mono bg-white/55 px-3 py-2 rounded-2xl border border-white/75">
+            <span className="text-[10px] uppercase font-bold text-slate-600 block">
+              Saída Registrada
+            </span>
+            <span className="text-xs font-extrabold text-emerald-700 flex items-center sm:justify-end gap-1 mt-0.5">
+              <Clock className="w-3 h-3" />
+              {del.dispatchedAt}
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={Boolean(deletingId)}
+            onClick={() => void handleDelete(del.id)}
+            className="btn-compact w-9 h-9 rounded-2xl bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+            title="Excluir registro de entrega"
+            aria-label="Excluir registro de entrega"
+          >
+            {isDeleting ? (
+              <Loader2 className="w-4 h-4 animate-spin text-rose-600" />
+            ) : (
+              <Trash2 className="w-4 h-4" />
+            )}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const inputClass =
@@ -261,85 +426,62 @@ export const DeliveriesLogisticsSection: React.FC<DeliveriesLogisticsSectionProp
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-white/65 border border-white/80 text-xs font-extrabold text-slate-800">
-              {deliveries.length}
+              {totalVisibleCount}
             </span>
           </div>
 
           <div className="space-y-3">
-            {deliveries.length === 0 ? (
+            {visibleRecent.length === 0 && visibleStored.length === 0 ? (
               <div className="p-10 rounded-2xl border border-dashed border-white/70 text-center text-xs font-medium text-slate-600">
-                Nenhuma entrega ou retirada registrada ainda.
+                {cleanQuery
+                  ? `Nenhuma entrega ou retirada encontrada para "${globalSearchQuery?.trim()}".`
+                  : 'Nenhuma entrega ou retirada registrada ainda.'}
               </div>
             ) : (
-              deliveries.map((del) => {
-                const meta = DELIVERY_METHOD_META[del.method];
-                const isDeleting = deletingId === del.id;
-                return (
-                  <div
-                    key={del.id}
-                    className="p-4 rounded-2xl liquid-glass-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-300/60 font-mono text-xs font-bold text-indigo-800">
-                          {del.orderId}
-                        </span>
-                        <span className="text-xs font-extrabold text-slate-900">
-                          {del.companyName}
-                        </span>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta?.badgeClass}`}
+              <>
+                {visibleRecent.map((del) => renderDeliveryCard(del))}
+
+                {storedDeliveries.length > 0 &&
+                  (!cleanQuery || visibleStored.length > 0) && (
+                    <div className={visibleRecent.length > 0 ? 'pt-2' : ''}>
+                      <div className="rounded-2xl liquid-glass-subtle border border-white/75 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setIsStoredOpen((prev) => !prev)}
+                          aria-expanded={effectiveStoredOpen}
+                          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/40 transition cursor-pointer"
                         >
-                          {meta?.label}
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-slate-800 font-semibold">
-                        {del.toolDescription}
-                      </p>
-
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 pt-0.5">
-                        <span className="flex items-center gap-1 text-slate-900 font-bold">
-                          <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
-                          {del.carrierOrPersonName}
-                        </span>
-                        {del.notes && (
-                          <span className="flex items-center gap-1 text-slate-600">
-                            <MapPin className="w-3 h-3" />
-                            {del.notes}
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-xl bg-slate-700/10 border border-slate-400/40 flex items-center justify-center text-slate-700 shrink-0">
+                              <Archive className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <span className="text-xs font-extrabold text-slate-900 block">
+                                Facas Armazenadas ({visibleStored.length})
+                              </span>
+                              <span className="text-[11px] font-medium text-slate-600 block">
+                                Registros anteriores além das {MAX_RECENT_OPERATIONAL_ITEMS} saídas mais recentes
+                              </span>
+                            </div>
+                          </div>
+                          <span className="w-7 h-7 rounded-full bg-white/65 border border-white/80 flex items-center justify-center text-slate-700 shrink-0">
+                            {effectiveStoredOpen ? (
+                              <ChevronUp className="w-4 h-4" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4" />
+                            )}
                           </span>
-                        )}
-                      </div>
-                    </div>
+                        </button>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                      <div className="sm:text-right font-mono bg-white/55 px-3 py-2 rounded-2xl border border-white/75">
-                        <span className="text-[10px] uppercase font-bold text-slate-600 block">
-                          Saída Registrada
-                        </span>
-                        <span className="text-xs font-extrabold text-emerald-700 flex items-center sm:justify-end gap-1 mt-0.5">
-                          <Clock className="w-3 h-3" />
-                          {del.dispatchedAt}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={Boolean(deletingId)}
-                        onClick={() => void handleDelete(del.id)}
-                        className="btn-compact w-9 h-9 rounded-2xl bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
-                        title="Excluir registro de entrega"
-                        aria-label="Excluir registro de entrega"
-                      >
-                        {isDeleting ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-rose-600" />
-                        ) : (
-                          <Trash2 className="w-4 h-4" />
+                        {effectiveStoredOpen && (
+                          <div className="p-3 pt-2 space-y-3 border-t border-white/55">
+                            {visibleStored.map((del) => renderDeliveryCard(del))}
+                          </div>
                         )}
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })
+                  )}
+              </>
             )}
           </div>
         </div>

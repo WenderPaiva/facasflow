@@ -1,11 +1,13 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createSecurityMiddleware } = require('./scripts/securityMiddleware.cjs');
 
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
 const DB_FILE = path.join(DATA_DIR, 'facasflow-db.json');
 const PORT = Number(process.env.PORT) || 4173;
+const securityMiddleware = createSecurityMiddleware({ rootDir: ROOT });
 
 // Ensure bundle is fresh on server startup
 try {
@@ -17,17 +19,6 @@ try {
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-};
 
 const sseClientsByCompany = new Map();
 
@@ -44,29 +35,33 @@ function broadcastSseToCompany(companyId, payload) {
   }
 }
 
-const server = http.createServer((req, res) => {
+function handleAuthenticatedApi(req, res) {
   const parsedUrl = new URL(req.url || '/', `http://localhost:${PORT}`);
-  const pathname = parsedUrl.pathname;
+  const rawPathname = parsedUrl.pathname;
+  const pathname = rawPathname.startsWith('/qualifacas/')
+    ? rawPathname.slice('/qualifacas'.length)
+    : rawPathname;
 
-  // CORS headers for REST adapter compatibility
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, apikey, X-FacasFlow-Role, X-FacasFlow-Email, X-FacasFlow-Client-Id'
-  );
-  res.setHeader('Access-Control-Expose-Headers', 'X-FacasFlow-Server');
-  res.setHeader('X-FacasFlow-Server', 'true');
-
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204);
-    res.end();
+  // Enforce verified server-side session from securityMiddleware (never trust client role headers)
+  const verifiedAuth = req.facasAuth;
+  if (!verifiedAuth || !verifiedAuth.session || verifiedAuth.session.role !== 'admin') {
+    res.writeHead(401, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    res.end(JSON.stringify({ error: 'Não autenticado.' }));
     return;
   }
 
+  const reqRole = verifiedAuth.session.role;
+  res.setHeader('X-FacasFlow-Server', 'true');
+
   // Server-Sent Events (SSE) Realtime Stream per Company
   if (pathname === '/api/realtime' && req.method === 'GET') {
-    const rawCompanyId = parsedUrl.searchParams.get('company_id') || 'tenant_qualifacas';
+    const rawCompanyId =
+      parsedUrl.searchParams.get('company_id') ||
+      verifiedAuth.session.company_id ||
+      'tenant_qualifacas';
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
@@ -95,109 +90,14 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Cross-browser / LAN Employee Authentication Endpoint
-  if (pathname === '/api/auth/login' && req.method === 'POST') {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk;
-    });
-    req.on('end', () => {
-      try {
-        const parsedBody = JSON.parse(body || '{}');
-        const email = String(parsedBody.email || '').trim().toLowerCase();
-        const password = String(parsedBody.password || '').trim();
-        if (!email || !password) {
-          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'E-mail e senha são obrigatórios.' }));
-          return;
-        }
-
-        const files = fs
-          .readdirSync(DATA_DIR)
-          .filter((f) => f.startsWith('facasflow-db-') && f.endsWith('.json'));
-
-        let matchedEmp = null;
-        let matchedCompanyId = '';
-
-        for (const file of files) {
-          try {
-            const rawDb = fs.readFileSync(path.join(DATA_DIR, file), 'utf8');
-            const tenantDb = JSON.parse(rawDb);
-            if (!Array.isArray(tenantDb.employees)) continue;
-            const found = tenantDb.employees.find(
-              (e) => String(e.email || '').trim().toLowerCase() === email
-            );
-            if (found) {
-              matchedEmp = found;
-              matchedCompanyId = found.company_id || tenantDb.company_id || 'tenant_qualifacas';
-              break;
-            }
-          } catch {
-            // skip corrupt file
-          }
-        }
-
-        if (!matchedEmp) {
-          res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ error: 'User not found on disk' }));
-          return;
-        }
-
-        const storedPass = String(matchedEmp.password || '').trim();
-        const okPass =
-          storedPass === password || storedPass.toLowerCase() === password.toLowerCase();
-        if (!okPass) {
-          res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(
-            JSON.stringify({
-              error: 'E-mail ou senha inválidos. Verifique suas credenciais.',
-            })
-          );
-          return;
-        }
-
-        const session = {
-          userId: matchedEmp.id,
-          company_id: matchedCompanyId,
-          companyName: matchedEmp.companyName || 'Facaria',
-          ownerName: matchedEmp.ownerName || matchedEmp.companyName || email,
-          email,
-          role: matchedEmp.role === 'operador' ? 'operador' : 'admin',
-          jobTitle: matchedEmp.jobTitle || '',
-          loggedInAt: new Date().toISOString(),
-        };
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ session }));
-      } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
-      }
-    });
-    return;
-  }
-
-  // REST API Adapter Endpoint: /api/orders (Multi-tenant aware + Server-side RBAC)
+  // REST API Adapter Endpoint: /api/orders (Authenticated Admin Only)
   if (pathname === '/api/orders') {
-    const rawCompanyId = parsedUrl.searchParams.get('company_id') || 'tenant_qualifacas';
+    const rawCompanyId =
+      parsedUrl.searchParams.get('company_id') ||
+      verifiedAuth.session.company_id ||
+      'tenant_qualifacas';
     const safeCompanyId = rawCompanyId.replace(/[^a-zA-Z0-9_-]/g, '_');
     const tenantDbFile = path.join(DATA_DIR, `facasflow-db-${safeCompanyId}.json`);
-    const reqRole = String(req.headers['x-facasflow-role'] || 'admin').toLowerCase();
-
-    const sanitizeForRole = (dbObj, role) => {
-      if (role === 'admin') return dbObj;
-      const copy = { ...dbObj };
-      delete copy.expenses;
-      delete copy.serviceProviders;
-      delete copy.payrollEmployees;
-      delete copy.investments;
-      delete copy.employees;
-      if (role === 'cliente') {
-        delete copy.stock;
-        delete copy.notas;
-        delete copy.noteSequence;
-      }
-      return copy;
-    };
 
     const enforceNotasIntegrity = (incomingDb, existingDb) => {
       if (!Array.isArray(incomingDb.notas)) return incomingDb;
@@ -240,26 +140,25 @@ const server = http.createServer((req, res) => {
         try {
           const raw = fs.readFileSync(tenantDbFile, 'utf8');
           const parsed = JSON.parse(raw);
-          const safePayload = sanitizeForRole(parsed, reqRole);
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify(safePayload));
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          res.end(JSON.stringify(parsed));
           return;
         } catch {
           // fallback
         }
       }
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
       res.end(JSON.stringify({ company_id: rawCompanyId, orders: [] }));
       return;
     }
 
     if (req.method === 'PUT' || req.method === 'POST') {
-      if (reqRole === 'cliente') {
-        res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: 'Forbidden: cliente role is read-only' }));
-        return;
-      }
-
       let body = '';
       req.on('data', (chunk) => {
         body += chunk;
@@ -289,19 +188,6 @@ const server = http.createServer((req, res) => {
             });
           }
 
-          // Server-side RBAC: Operador cannot overwrite sensitive financial/admin collections
-          if (reqRole === 'operador' && existing) {
-            payloadToSave = {
-              ...existing,
-              orders: Array.isArray(payloadToSave.orders) ? payloadToSave.orders : existing.orders,
-              deliveries: Array.isArray(payloadToSave.deliveries) ? payloadToSave.deliveries : existing.deliveries,
-              returns: Array.isArray(payloadToSave.returns) ? payloadToSave.returns : existing.returns,
-              stock: Array.isArray(payloadToSave.stock) ? payloadToSave.stock : existing.stock,
-              notas: Array.isArray(payloadToSave.notas) ? payloadToSave.notas : existing.notas,
-              noteSequence: payloadToSave.noteSequence ?? existing.noteSequence,
-            };
-          }
-
           fs.writeFileSync(tenantDbFile, JSON.stringify(payloadToSave, null, 2), 'utf8');
           broadcastSseToCompany(rawCompanyId, {
             eventId: `sse_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -309,14 +195,17 @@ const server = http.createServer((req, res) => {
             company_id: rawCompanyId,
             section: 'all',
             actionLabel: '',
-            actorName: '',
-            actorRole: reqRole === 'operador' ? 'operador' : 'admin',
+            actorName: verifiedAuth.session.ownerName || '',
+            actorRole: reqRole,
             timestamp: new Date().toISOString(),
-            db: sanitizeForRole(payloadToSave, reqRole),
+            db: payloadToSave,
           });
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
           res.end(JSON.stringify({ status: 'ok', company_id: rawCompanyId, savedAt: new Date().toISOString() }));
-        } catch (err) {
+        } catch {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
         }
@@ -327,17 +216,13 @@ const server = http.createServer((req, res) => {
 
   // Atomic Single-Card Stage Move Endpoint: POST /api/orders/move (mirrors RPC mover_faca)
   if (pathname === '/api/orders/move' && req.method === 'POST') {
-    const rawCompanyId = parsedUrl.searchParams.get('company_id') || 'tenant_qualifacas';
+    const rawCompanyId =
+      parsedUrl.searchParams.get('company_id') ||
+      verifiedAuth.session.company_id ||
+      'tenant_qualifacas';
     const safeCompanyId = rawCompanyId.replace(/[^a-zA-Z0-9_-]/g, '_');
     const tenantDbFile = path.join(DATA_DIR, `facasflow-db-${safeCompanyId}.json`);
-    const reqRole = String(req.headers['x-facasflow-role'] || 'admin').toLowerCase();
     const clientId = String(req.headers['x-facasflow-client-id'] || '');
-
-    if (reqRole === 'cliente') {
-      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: 'Forbidden' }));
-      return;
-    }
 
     let body = '';
     req.on('data', (chunk) => {
@@ -405,15 +290,18 @@ const server = http.createServer((req, res) => {
           company_id: rawCompanyId,
           section: 'esteira',
           actionLabel: '',
-          actorName: '',
-          actorRole: reqRole === 'operador' ? 'operador' : 'admin',
+          actorName: verifiedAuth.session.ownerName || '',
+          actorRole: reqRole,
           timestamp: nowIso,
           order: movedOrder,
         });
 
-        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
         res.end(JSON.stringify({ status: 'ok', order: movedOrder }));
-      } catch (err) {
+      } catch {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: 'Invalid JSON payload' }));
       }
@@ -421,28 +309,25 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Static file serving
-  let filePath = path.join(ROOT, pathname === '/' ? 'index.html' : pathname);
-  if (!filePath.startsWith(ROOT)) {
-    res.writeHead(403);
-    res.end('Forbidden');
-    return;
-  }
+  res.writeHead(404, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify({ error: 'Not Found' }));
+}
 
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    filePath = path.join(ROOT, 'index.html');
-  }
-
-  try {
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const content = fs.readFileSync(filePath);
-    res.writeHead(200, { 'Content-Type': contentType });
-    res.end(content);
-  } catch (err) {
-    res.writeHead(500);
-    res.end('Internal Server Error');
-  }
+const server = http.createServer((req, res) => {
+  Promise.resolve(
+    securityMiddleware(req, res, () => {
+      handleAuthenticatedApi(req, res);
+    })
+  ).catch((err) => {
+    console.error('[FacasFlow] Request error:', err);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Internal Server Error' }));
+    }
+  });
 });
 
 server.listen(PORT, () => {

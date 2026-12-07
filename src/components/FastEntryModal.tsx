@@ -13,6 +13,7 @@ interface FastEntryModalProps {
   isOpen: boolean;
   onClose: () => void;
   companies: Company[];
+  existingOrders?: DieOrder[];
   nextOrderId: string;
   editingOrder?: DieOrder | null;
   onSaveOrder: (payload: OrderUpsertPayload) => Promise<boolean> | boolean;
@@ -26,18 +27,18 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
   isOpen,
   onClose,
   companies,
+  existingOrders = [],
   nextOrderId,
   editingOrder = null,
   onSaveOrder,
   onUpdateOrder,
 }) => {
   const isEditing = Boolean(editingOrder);
+  const [orderNumber, setOrderNumber] = useState('');
+  const [orderNumberError, setOrderNumberError] = useState<string | null>(null);
   const [selectedCompanyId, setSelectedCompanyId] = useState(companies[0]?.id || 'nova');
   const [customCompanyName, setCustomCompanyName] = useState('');
   const [toolDescription, setToolDescription] = useState('');
-  const [bladeMeters, setBladeMeters] = useState('');
-  const [woodMm, setWoodMm] = useState<'' | 15 | 18 | 22>('');
-  const [dueDate, setDueDate] = useState('');
   const [amount, setAmount] = useState('');
   const [paymentModality, setPaymentModality] = useState<PaymentModality>('boleto');
   const [stage, setStage] = useState<ProductionStage>('arquivo_recebido');
@@ -51,6 +52,8 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
     const editingChanged = isOpen && prevEditingKeyRef.current !== editingKey;
 
     if (justOpened || editingChanged) {
+      setOrderNumber(editingOrder ? editingOrder.id : nextOrderId);
+      setOrderNumberError(null);
       if (editingOrder) {
         const matchedCompany = companies.find(
           (c) =>
@@ -67,19 +70,6 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
           setCustomCompanyName(editingOrder.companyName || '');
         }
         setToolDescription(editingOrder.toolDescription || '');
-        setBladeMeters(
-          editingOrder.bladeMeters !== undefined && editingOrder.bladeMeters !== null
-            ? String(editingOrder.bladeMeters)
-            : ''
-        );
-        setWoodMm(
-          editingOrder.woodMm === 15 ||
-            editingOrder.woodMm === 18 ||
-            editingOrder.woodMm === 22
-            ? editingOrder.woodMm
-            : ''
-        );
-        setDueDate(editingOrder.dueDate ? editingOrder.dueDate.slice(0, 10) : '');
         setAmount(
           editingOrder.amount !== undefined && editingOrder.amount !== null
             ? String(editingOrder.amount)
@@ -91,9 +81,6 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
         setSelectedCompanyId(companies[0]?.id || 'nova');
         setCustomCompanyName('');
         setToolDescription('');
-        setBladeMeters('');
-        setWoodMm('');
-        setDueDate('');
         setAmount('');
         setPaymentModality('boleto');
         setStage('arquivo_recebido');
@@ -103,13 +90,40 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
 
     wasOpenRef.current = isOpen;
     prevEditingKeyRef.current = isOpen ? editingKey : null;
-  }, [isOpen, editingOrder, companies]);
+  }, [isOpen, editingOrder, companies, nextOrderId]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting || !toolDescription.trim()) return;
+
+    const cleanOs = orderNumber.trim();
+    if (!cleanOs) {
+      setOrderNumberError('Informe o número da OS.');
+      return;
+    }
+
+    const normalizedOs = cleanOs.toLowerCase();
+    const hasDuplicate = existingOrders.some((o) => {
+      if (editingOrder) {
+        if (editingOrder.dbUuid && o.dbUuid) {
+          if (o.dbUuid === editingOrder.dbUuid) return false;
+        } else if (
+          o.id.trim().toLowerCase() === editingOrder.id.trim().toLowerCase()
+        ) {
+          return false;
+        }
+      }
+      return o.id.trim().toLowerCase() === normalizedOs;
+    });
+
+    if (hasDuplicate) {
+      setOrderNumberError(
+        `Já existe uma OS cadastrada com o número "${cleanOs}".`
+      );
+      return;
+    }
 
     const existingComp = companies.find((c) => c.id === selectedCompanyId);
     const sameAdHocName =
@@ -133,23 +147,13 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
         : '(11) 99999-0000');
 
     const numericAmount = parseFloat(amount.replace(',', '.')) || 0;
-    const parsedBladeMeters = bladeMeters.trim()
-      ? parseFloat(bladeMeters.replace(',', '.'))
-      : null;
 
     const payload: OrderUpsertPayload = {
+      orderNumber: cleanOs,
       companyId,
       companyName,
       companyPhone,
       toolDescription: toolDescription.trim(),
-      bladeMeters:
-        parsedBladeMeters !== null &&
-        Number.isFinite(parsedBladeMeters) &&
-        parsedBladeMeters >= 0
-          ? parsedBladeMeters
-          : null,
-      woodMm: woodMm === 15 || woodMm === 18 || woodMm === 22 ? woodMm : null,
-      dueDate: dueDate.trim() || undefined,
       amount: numericAmount,
       paymentModality,
       stage,
@@ -197,15 +201,10 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                 <h2 className="text-base font-extrabold text-slate-900">
                   {modalTitle}
                 </h2>
-                {!editingOrder && (
-                  <span className="px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-300/60 font-mono text-xs font-bold text-indigo-800">
-                    {nextOrderId}
-                  </span>
-                )}
               </div>
               <p className="text-[11px] font-medium text-slate-600 truncate">
                 {isEditing
-                  ? 'Edição completa • Atualiza Esteira, Especificações e Financeiro'
+                  ? 'Edição completa • Atualiza Esteira e Financeiro'
                   : 'Lançamento rápido • Entra direto na Esteira e no Financeiro'}
               </p>
             </div>
@@ -223,6 +222,29 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
 
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
           <div className="p-5 space-y-3.5 overflow-y-auto flex-1">
+            {/* Número da OS (Editável) */}
+            <div>
+              <label className="text-xs font-bold text-slate-700 block mb-1">
+                Número da OS
+              </label>
+              <input
+                type="text"
+                required
+                value={orderNumber}
+                onChange={(e) => {
+                  setOrderNumber(e.target.value);
+                  setOrderNumberError(null);
+                }}
+                placeholder="Ex: OS-001"
+                className={`${inputClass} font-mono font-bold`}
+              />
+              {orderNumberError && (
+                <p className="text-xs font-bold text-rose-600 mt-1">
+                  {orderNumberError}
+                </p>
+              )}
+            </div>
+
             {/* 1. Seleção da Empresa Cliente */}
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1">
@@ -269,60 +291,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
               />
             </div>
 
-            {/* 2b. Especificações & Prazo */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Lam. (m)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={bladeMeters}
-                  onChange={(e) => setBladeMeters(e.target.value)}
-                  placeholder="Ex: 12.5"
-                  className={`${inputClass} font-mono`}
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Madeira (mm)
-                </label>
-                <select
-                  value={woodMm}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setWoodMm(
-                      val === '15' || val === '18' || val === '22'
-                        ? (Number(val) as 15 | 18 | 22)
-                        : ''
-                    );
-                  }}
-                  className={inputClass}
-                >
-                  <option value="">Não informar</option>
-                  <option value="15">15 mm</option>
-                  <option value="18">18 mm</option>
-                  <option value="22">22 mm</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Prazo / Vencimento
-                </label>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className={`${inputClass} font-mono`}
-                />
-              </div>
-            </div>
-
-            {/* 3. Valor & Status Inicial de Produção */}
+            {/* 3. Valor & 4. Status na Esteira */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
@@ -411,7 +380,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   <span>
                     {isEditing
                       ? 'Salvar Alterações'
-                      : `Criar ${nextOrderId} na Esteira`}
+                      : `Criar ${orderNumber.trim() || nextOrderId} na Esteira`}
                   </span>
                 </>
               )}

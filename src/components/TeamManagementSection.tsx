@@ -171,7 +171,7 @@ export const TeamManagementSection: React.FC<TeamManagementSectionProps> = ({
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Ex: 123456"
+                      placeholder="Mínimo 6 caracteres"
                       className="liquid-glass-pill w-full pl-9 pr-3 py-2.5 rounded-2xl text-xs text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition"
                     />
                   </div>
