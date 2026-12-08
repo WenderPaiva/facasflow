@@ -340,7 +340,7 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                 type="button"
                 onClick={() => setIsCompaniesOpen((prev) => !prev)}
                 aria-expanded={isCompaniesOpen}
-                className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+                className={`min-h-[44px] md:min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
                   isCompaniesOpen
                     ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-md border border-white/40'
                     : 'liquid-glass-pill text-slate-700 hover:bg-white/70'
@@ -433,7 +433,7 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                                     e.stopPropagation();
                                     openEditCompanyForm(comp);
                                   }}
-                                  className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                                  className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
                                   title="Editar empresa"
                                   aria-label="Editar empresa"
                                 >
@@ -446,7 +446,7 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                                     e.stopPropagation();
                                     void handleDeleteComp(comp.id);
                                   }}
-                                  className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                                  className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
                                   title="Excluir empresa e facas vinculadas"
                                   aria-label="Excluir empresa"
                                 >
@@ -520,7 +520,7 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => openEditCompanyForm(activeCompany)}
-                    className="btn-compact w-10 h-10 rounded-2xl liquid-glass-pill text-slate-600 hover:text-indigo-700 flex items-center justify-center transition cursor-pointer shrink-0"
+                    className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-10 md:h-10 rounded-2xl liquid-glass-pill text-slate-600 hover:text-indigo-700 flex items-center justify-center transition cursor-pointer shrink-0"
                     title="Editar esta empresa"
                     aria-label="Editar empresa"
                   >
@@ -530,7 +530,7 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
                     type="button"
                     disabled={Boolean(deletingKey)}
                     onClick={() => void handleDeleteComp(activeCompany.id)}
-                    className="btn-compact w-10 h-10 rounded-2xl liquid-glass-pill disabled:opacity-50 text-slate-600 hover:text-rose-700 flex items-center justify-center transition cursor-pointer shrink-0"
+                    className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-10 md:h-10 rounded-2xl liquid-glass-pill disabled:opacity-50 text-slate-600 hover:text-rose-700 flex items-center justify-center transition cursor-pointer shrink-0"
                     title="Excluir esta empresa"
                     aria-label="Excluir empresa"
                   >

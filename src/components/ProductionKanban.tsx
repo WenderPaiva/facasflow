@@ -105,7 +105,7 @@ const OrderKanbanCard = React.memo<OrderKanbanCardProps>(
             <button
               type="button"
               onClick={() => onToggleExpand(order.id)}
-              className="btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               title={isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes'}
               aria-label={isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes'}
             >
@@ -120,7 +120,7 @@ const OrderKanbanCard = React.memo<OrderKanbanCardProps>(
                 type="button"
                 disabled={isPending}
                 onClick={() => onEditOrder?.(order)}
-                className="btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 title="Editar esta OS"
                 aria-label="Editar esta OS"
               >
@@ -132,7 +132,7 @@ const OrderKanbanCard = React.memo<OrderKanbanCardProps>(
                 type="button"
                 disabled={isPending}
                 onClick={() => onDeleteOrder(order.id)}
-                className="btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 title="Excluir esta OS"
                 aria-label="Excluir esta OS"
               >
@@ -203,7 +203,7 @@ const OrderKanbanCard = React.memo<OrderKanbanCardProps>(
               type="button"
               disabled={isPending}
               onClick={() => onMoveStage(order.id, prevStage)}
-              className="btn-compact w-7 h-7 rounded-xl bg-white/65 hover:bg-white/95 disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-xl bg-white/65 hover:bg-white/95 disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               title="Voltar etapa anterior"
               aria-label="Voltar etapa anterior"
             >
@@ -216,7 +216,7 @@ const OrderKanbanCard = React.memo<OrderKanbanCardProps>(
               type="button"
               disabled={isPending}
               onClick={() => onMoveStage(order.id, nextStage)}
-              className={`btn-compact flex-1 min-w-0 py-1.5 px-2 rounded-xl text-[10px] font-bold disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+              className={`btn-compact flex-1 min-w-0 min-h-[44px] md:min-h-0 py-1.5 px-2 rounded-xl text-[10px] font-bold disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                 isFinalizingStep
                   ? 'bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600'
                   : 'bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600'
@@ -241,7 +241,7 @@ const OrderKanbanCard = React.memo<OrderKanbanCardProps>(
               type="button"
               disabled={isPending}
               onClick={() => onQuickRegisterDelivery(order)}
-              className="btn-compact flex-1 min-w-0 py-1.5 px-2 rounded-xl text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer"
+              className="btn-compact flex-1 min-w-0 min-h-[44px] md:min-h-0 py-1.5 px-2 rounded-xl text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer"
             >
               <Truck className="w-3 h-3 shrink-0" />
               <span className="truncate">Despachar</span>
@@ -317,7 +317,7 @@ const StoredOrderMiniCard = React.memo<StoredOrderMiniCardProps>(
               <button
                 type="button"
                 onClick={() => onToggleExpand(order.id)}
-                className="btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 title={isExpanded ? 'Recolher detalhes' : 'Visualizar detalhes'}
                 aria-label={isExpanded ? 'Recolher detalhes' : 'Visualizar detalhes'}
               >
@@ -332,7 +332,7 @@ const StoredOrderMiniCard = React.memo<StoredOrderMiniCardProps>(
                   type="button"
                   disabled={isPending}
                   onClick={() => onEditOrder?.(order)}
-                  className="btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   title="Editar esta OS"
                   aria-label="Editar esta OS"
                 >
@@ -344,7 +344,7 @@ const StoredOrderMiniCard = React.memo<StoredOrderMiniCardProps>(
                   type="button"
                   disabled={isPending}
                   onClick={() => onDeleteOrder(order.id)}
-                  className="btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                  className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   title="Excluir esta OS"
                   aria-label="Excluir esta OS"
                 >
@@ -435,7 +435,7 @@ const StoredOrderMiniCard = React.memo<StoredOrderMiniCardProps>(
             type="button"
             disabled={isPending}
             onClick={() => onMoveStage(order.id, 'faca_ajustada')}
-            className="btn-compact px-2 py-1.5 rounded-lg text-[10px] font-bold bg-white/70 hover:bg-white disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
+            className="btn-compact min-h-[44px] md:min-h-0 px-3 md:px-2 py-1.5 rounded-lg text-[10px] font-bold bg-white/70 hover:bg-white disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
             title="Retornar para Faca Ajustada"
           >
             <RotateCcw className="w-3 h-3 shrink-0" />
@@ -446,7 +446,7 @@ const StoredOrderMiniCard = React.memo<StoredOrderMiniCardProps>(
             type="button"
             disabled={isPending}
             onClick={() => onQuickRegisterDelivery(order)}
-            className="btn-compact flex-1 min-w-0 py-1.5 px-2 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer"
+            className="btn-compact flex-1 min-w-0 min-h-[44px] md:min-h-0 py-1.5 px-2 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer"
             title="Registrar saída e despacho logístico"
           >
             <Truck className="w-3 h-3 shrink-0" />
@@ -510,7 +510,7 @@ const StoredOrdersSubsection: React.FC<StoredOrdersSubsectionProps> = ({
           <button
             type="button"
             onClick={onBackToFinished}
-            className="liquid-glass-pill px-3.5 py-2 rounded-full text-xs font-bold text-emerald-800 hover:bg-white/80 inline-flex items-center gap-1.5 transition cursor-pointer"
+            className="liquid-glass-pill min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-full text-xs font-bold text-emerald-800 hover:bg-white/80 inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Facas Finalizadas ({recentCount})</span>
@@ -640,7 +640,7 @@ export const ProductionKanban: React.FC<ProductionKanbanProps> = ({
           <button
             type="button"
             onClick={() => setActiveView('producao')}
-            className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+            className={`min-h-[44px] md:min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
               activeView === 'producao'
                 ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-md border border-white/40'
                 : 'liquid-glass-pill text-slate-700'
@@ -680,7 +680,7 @@ export const ProductionKanban: React.FC<ProductionKanbanProps> = ({
                 setDraggedId(null);
               }
             }}
-            className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+            className={`min-h-[44px] md:min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
               activeView === 'prontas'
                 ? 'bg-gradient-to-r from-emerald-600 to-emerald-700 text-white shadow-md border border-white/40'
                 : dragOverStage === 'faca_pronta'
@@ -705,7 +705,7 @@ export const ProductionKanban: React.FC<ProductionKanbanProps> = ({
           <button
             type="button"
             onClick={() => setActiveView('armazenadas')}
-            className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+            className={`min-h-[44px] md:min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
               activeView === 'armazenadas'
                 ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-md border border-white/40'
                 : 'liquid-glass-pill text-slate-700'
@@ -898,7 +898,7 @@ export const ProductionKanban: React.FC<ProductionKanbanProps> = ({
                             <button
                               type="button"
                               onClick={() => handleToggleExpand(order.id)}
-                              className="btn-compact w-7 h-7 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0"
+                              className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0"
                               title={isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes'}
                               aria-label={isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes'}
                             >
@@ -913,7 +913,7 @@ export const ProductionKanban: React.FC<ProductionKanbanProps> = ({
                                 type="button"
                                 disabled={isPending}
                                 onClick={() => onEditOrder?.(order)}
-                                className="btn-compact w-7 h-7 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0"
+                                className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0"
                                 title="Editar esta OS"
                                 aria-label="Editar esta OS"
                               >
@@ -925,7 +925,7 @@ export const ProductionKanban: React.FC<ProductionKanbanProps> = ({
                                 type="button"
                                 disabled={isPending}
                                 onClick={() => onDeleteOrder(order.id)}
-                                className="btn-compact w-7 h-7 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0"
+                                className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0"
                                 title="Excluir esta OS"
                                 aria-label="Excluir esta OS"
                               >
@@ -995,7 +995,7 @@ export const ProductionKanban: React.FC<ProductionKanbanProps> = ({
                           type="button"
                           disabled={isPending}
                           onClick={() => onMoveStage(order.id, 'faca_ajustada')}
-                          className="btn-compact px-3 py-2 rounded-xl text-[11px] font-bold bg-white/70 hover:bg-white disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center gap-1 transition cursor-pointer shrink-0"
+                          className="btn-compact min-h-[44px] md:min-h-0 px-3 py-2 rounded-xl text-[11px] font-bold bg-white/70 hover:bg-white disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center gap-1 transition cursor-pointer shrink-0"
                           title="Retornar para Faca Ajustada"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
@@ -1006,7 +1006,7 @@ export const ProductionKanban: React.FC<ProductionKanbanProps> = ({
                           type="button"
                           disabled={isPending}
                           onClick={() => onQuickRegisterDelivery(order)}
-                          className="btn-compact flex-1 py-2 px-3 rounded-xl text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          className="btn-compact flex-1 min-h-[44px] md:min-h-0 py-2 px-3 rounded-xl text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer"
                         >
                           <Truck className="w-3.5 h-3.5 shrink-0" />
                           <span>Despachar / Saída</span>

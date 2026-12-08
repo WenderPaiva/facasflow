@@ -603,7 +603,7 @@ export const MonthlyReportSubsection: React.FC<MonthlyReportSubsectionProps> = (
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3">
           {last6Months.map((item) => {
             const isSelected = item.key === selectedMonthKey;
             const inPct = Math.round((item.entradas / maxBarValue) * 100);
@@ -618,18 +618,18 @@ export const MonthlyReportSubsection: React.FC<MonthlyReportSubsectionProps> = (
                   setSelectedYear(Number(yrStr));
                   setSelectedMonth(Number(moStr) - 1);
                 }}
-                className={`p-3.5 rounded-2xl text-left transition cursor-pointer flex flex-col justify-between gap-2.5 ${
+                className={`p-3.5 rounded-2xl text-left transition cursor-pointer flex flex-col justify-between gap-2.5 min-w-0 ${
                   isSelected
                     ? 'bg-white/75 ring-2 ring-indigo-500/80 shadow-md'
                     : 'liquid-glass-subtle hover:bg-white/55'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-slate-900">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="text-xs font-extrabold text-slate-900 shrink-0">
                     {item.label}
                   </span>
                   <span
-                    className={`text-[10px] font-mono font-bold ${
+                    className={`text-[10px] font-mono font-bold truncate ${
                       item.saldo >= 0 ? 'text-emerald-700' : 'text-rose-700'
                     }`}
                   >
@@ -638,7 +638,7 @@ export const MonthlyReportSubsection: React.FC<MonthlyReportSubsectionProps> = (
                   </span>
                 </div>
 
-                <div className="h-20 flex items-end gap-2 pt-2">
+                <div className="h-24 md:h-20 flex items-end gap-2 pt-2">
                   <div className="flex-1 h-full bg-white/50 rounded-xl flex items-end p-0.5">
                     <div
                       style={{ height: `${Math.max(item.entradas > 0 ? 10 : 0, inPct)}%` }}

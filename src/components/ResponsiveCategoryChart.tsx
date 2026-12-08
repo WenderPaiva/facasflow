@@ -27,7 +27,7 @@ export const ResponsiveCategoryChart: React.FC<ResponsiveCategoryChartProps> = (
     if (!el || typeof ResizeObserver === 'undefined') return;
 
     const update = () => {
-      const next = Math.max(260, Math.round(el.getBoundingClientRect().width));
+      const next = Math.max(200, Math.round(el.getBoundingClientRect().width));
       setWidth(next);
     };
     update();
@@ -35,7 +35,7 @@ export const ResponsiveCategoryChart: React.FC<ResponsiveCategoryChartProps> = (
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.round(entry.contentRect.width);
-        if (w > 0) setWidth(Math.max(260, w));
+        if (w > 0) setWidth(Math.max(200, w));
       }
     });
     observer.observe(el);
@@ -54,7 +54,7 @@ export const ResponsiveCategoryChart: React.FC<ResponsiveCategoryChartProps> = (
 
   const isCompact = width < 640;
   const maxAmount = Math.max(...items.map((i) => i.amount), 1);
-  const svgWidth = Math.max(260, isCompact ? width - 16 : Math.min(540, Math.round(width * 0.56)));
+  const svgWidth = Math.max(200, isCompact ? width - 16 : Math.min(540, Math.round(width * 0.56)));
   const barHeight = 22;
   const rowGap = 14;
   const topPad = 8;
@@ -65,8 +65,8 @@ export const ResponsiveCategoryChart: React.FC<ResponsiveCategoryChartProps> = (
       ref={containerRef}
       className="w-full min-w-0 flex flex-col md:flex-row md:items-start gap-5"
     >
-      {/* Responsive SVG Bar Chart sized by ResizeObserver */}
-      <div className="w-full md:w-[58%] min-w-0">
+      {/* Responsive SVG Bar Chart sized by ResizeObserver (h-60 mobile frame) */}
+      <div className="w-full md:w-[58%] min-w-0 h-60 md:h-auto overflow-y-auto md:overflow-visible pr-1 md:pr-0">
         <svg
           width="100%"
           height={svgHeight}
@@ -105,7 +105,7 @@ export const ResponsiveCategoryChart: React.FC<ResponsiveCategoryChartProps> = (
                 <text
                   x={barW > 74 ? 10 : barW + 8}
                   y={y + 15}
-                  fontSize={11}
+                  fontSize={isCompact ? 10 : 11}
                   fontWeight={700}
                   fill={barW > 74 ? '#ffffff' : '#1e293b'}
                   style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}

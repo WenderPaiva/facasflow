@@ -1030,7 +1030,7 @@ export const SettingsBackupsSection: React.FC<SettingsBackupsSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setExportFormat('csv')}
-                className={`btn-compact px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${
+                className={`btn-compact min-h-[44px] md:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${
                   exportFormat === 'csv'
                     ? 'bg-[#4F39F6] text-white shadow-sm'
                     : 'text-slate-700 hover:text-slate-950'
@@ -1041,7 +1041,7 @@ export const SettingsBackupsSection: React.FC<SettingsBackupsSectionProps> = ({
               <button
                 type="button"
                 onClick={() => setExportFormat('xlsx')}
-                className={`btn-compact px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${
+                className={`btn-compact min-h-[44px] md:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${
                   exportFormat === 'xlsx'
                     ? 'bg-[#4F39F6] text-white shadow-sm'
                     : 'text-slate-700 hover:text-slate-950'
@@ -1427,7 +1427,7 @@ export const SettingsBackupsSection: React.FC<SettingsBackupsSectionProps> = ({
                               </span>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                               <div>
                                 <span className="text-slate-500 font-semibold block">
                                   Data
@@ -1444,7 +1444,7 @@ export const SettingsBackupsSection: React.FC<SettingsBackupsSectionProps> = ({
                                   {totalRegs} itens
                                 </span>
                               </div>
-                              <div className="col-span-2">
+                              <div className="md:col-span-2">
                                 <span className="text-slate-500 font-semibold block">
                                   SHA-256
                                 </span>
@@ -1496,15 +1496,15 @@ export const SettingsBackupsSection: React.FC<SettingsBackupsSectionProps> = ({
                       <table className="w-full text-left border-collapse">
                         <thead>
                           <tr className="text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30">
-                            <th className="py-3 px-4 font-extrabold">
+                            <th className="py-3 px-4 font-extrabold whitespace-nowrap">
                               Data (Goiás)
                             </th>
-                            <th className="py-3 px-4 font-extrabold">Tipo</th>
-                            <th className="py-3 px-4 font-extrabold">Tamanho</th>
-                            <th className="py-3 px-4 font-extrabold">
+                            <th className="py-3 px-4 font-extrabold whitespace-nowrap">Tipo</th>
+                            <th className="py-3 px-4 font-extrabold whitespace-nowrap">Tamanho</th>
+                            <th className="py-3 px-4 font-extrabold whitespace-nowrap">
                               Integridade SHA-256
                             </th>
-                            <th className="py-3 px-4 text-right font-extrabold">
+                            <th className="py-3 px-4 text-right font-extrabold whitespace-nowrap">
                               Ações
                             </th>
                           </tr>
@@ -1636,7 +1636,7 @@ export const SettingsBackupsSection: React.FC<SettingsBackupsSectionProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Visualizar e Restaurar Backup"
-            className="liquid-glass w-full md:max-w-2xl max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80"
+            className="liquid-glass w-full md:max-w-2xl max-h-[85dvh] md:max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80 animate-bottom-sheet"
           >
             <div className="px-5 py-4 border-b border-white/60 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
@@ -1779,7 +1779,7 @@ export const SettingsBackupsSection: React.FC<SettingsBackupsSectionProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Importar Backup JSON"
-            className="liquid-glass w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-5 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+            className="liquid-glass w-full md:max-w-lg max-h-[85dvh] md:max-h-[92dvh] overflow-y-auto rounded-t-[28px] md:rounded-[28px] p-5 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.25rem+env(safe-area-inset-bottom))] animate-bottom-sheet"
           >
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-base font-extrabold text-slate-900">

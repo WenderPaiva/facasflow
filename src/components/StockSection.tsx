@@ -410,7 +410,7 @@ export const StockSection: React.FC<StockSectionProps> = ({
                           type="button"
                           disabled={isBusy || item.quantity <= 0}
                           onClick={() => handleTriggerConsume(item, 1, 'Baixa rápida na lista')}
-                          className="btn-compact w-7 h-7 rounded-full bg-white/85 hover:bg-rose-600 disabled:opacity-40 text-slate-700 hover:text-white flex items-center justify-center transition cursor-pointer"
+                          className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-full bg-white/85 hover:bg-rose-600 disabled:opacity-40 text-slate-700 hover:text-white flex items-center justify-center transition cursor-pointer"
                           title="Dar baixa de 1 unidade"
                           aria-label="Dar baixa de 1 unidade"
                         >
@@ -432,7 +432,7 @@ export const StockSection: React.FC<StockSectionProps> = ({
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleTriggerReplenish(item, 1)}
-                          className="btn-compact w-7 h-7 rounded-full bg-white/85 hover:bg-emerald-600 disabled:opacity-40 text-slate-700 hover:text-white flex items-center justify-center transition cursor-pointer"
+                          className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-full bg-white/85 hover:bg-emerald-600 disabled:opacity-40 text-slate-700 hover:text-white flex items-center justify-center transition cursor-pointer"
                           title="Adicionar 1 unidade"
                           aria-label="Adicionar 1 unidade"
                         >
@@ -452,7 +452,7 @@ export const StockSection: React.FC<StockSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => handleStartEdit(item)}
-                        className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                        className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
                         title="Editar item"
                         aria-label="Editar item"
                       >
@@ -465,7 +465,7 @@ export const StockSection: React.FC<StockSectionProps> = ({
                           if (editingId === item.id) resetForm(category);
                           onDeleteItem(item.id);
                         }}
-                        className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                        className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
                         title="Excluir item"
                         aria-label="Excluir item"
                       >
@@ -874,7 +874,7 @@ export const StockSection: React.FC<StockSectionProps> = ({
               <button
                 type="button"
                 onClick={() => resetForm(category)}
-                className="btn-compact w-8 h-8 rounded-full liquid-glass-pill text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer"
+                className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full liquid-glass-pill text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer"
                 title="Cancelar edição"
                 aria-label="Cancelar edição"
               >
@@ -888,7 +888,7 @@ export const StockSection: React.FC<StockSectionProps> = ({
             <label className="text-xs font-bold text-slate-700 block mb-1.5">
               1. Categoria *
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {(['madeiras', 'laminas'] as StockCategory[]).map((cat) => {
                 const active = category === cat;
                 return (
@@ -896,7 +896,7 @@ export const StockSection: React.FC<StockSectionProps> = ({
                     type="button"
                     key={cat}
                     onClick={() => handleSelectFormCategory(cat)}
-                    className={`py-2.5 px-3 rounded-2xl text-xs font-bold border transition cursor-pointer ${
+                    className={`min-h-[44px] py-2.5 px-3 rounded-2xl text-xs font-bold border transition cursor-pointer ${
                       active
                         ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
                         : 'liquid-glass-pill text-slate-700'
@@ -929,7 +929,7 @@ export const StockSection: React.FC<StockSectionProps> = ({
           </div>
 
           {/* 3. Quantidade, Unidade e Estoque Mínimo */}
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1.5">
                 Quantidade *

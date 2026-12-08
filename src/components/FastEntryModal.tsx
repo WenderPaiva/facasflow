@@ -186,7 +186,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={modalTitle}
-        className="w-full md:max-w-lg max-h-[92dvh] rounded-t-[28px] md:rounded-[30px] liquid-glass bg-white/70 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full md:max-w-lg max-h-[85dvh] md:max-h-[92dvh] rounded-t-[28px] md:rounded-[30px] liquid-glass bg-white/70 shadow-2xl flex flex-col overflow-hidden animate-bottom-sheet"
       >
         {/* Header */}
         <div className="px-5 pt-5 pb-3 border-b border-white/60 flex items-center justify-between gap-2 shrink-0">
@@ -332,7 +332,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
               <label className="text-xs font-bold text-slate-700 block mb-1.5">
                 5. Condição de Pagamento
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                 {(Object.keys(PAYMENT_MODALITY_META) as PaymentModality[]).map((mod) => {
                   const meta = PAYMENT_MODALITY_META[mod];
                   const selected = paymentModality === mod;

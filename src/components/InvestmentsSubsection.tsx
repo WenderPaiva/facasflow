@@ -184,7 +184,7 @@ export const InvestmentsSubsection: React.FC<InvestmentsSubsectionProps> = ({
               <button
                 type="button"
                 onClick={resetForm}
-                className="btn-compact w-8 h-8 rounded-full liquid-glass-pill text-slate-600 flex items-center justify-center cursor-pointer"
+                className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full liquid-glass-pill text-slate-600 flex items-center justify-center cursor-pointer"
                 title="Cancelar edição"
                 aria-label="Cancelar edição"
               >
@@ -198,7 +198,7 @@ export const InvestmentsSubsection: React.FC<InvestmentsSubsectionProps> = ({
             <label className="text-xs font-bold text-slate-700 block mb-1.5">
               Categoria *
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               {INVESTMENT_CATEGORIES.map((cat) => {
                 const active = assetType === cat;
                 return (
@@ -206,7 +206,7 @@ export const InvestmentsSubsection: React.FC<InvestmentsSubsectionProps> = ({
                     key={cat}
                     type="button"
                     onClick={() => setAssetType(cat)}
-                    className={`min-h-[42px] px-3 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer ${
+                    className={`min-h-[44px] px-3 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer ${
                       active
                         ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
                         : 'liquid-glass-pill text-slate-700'

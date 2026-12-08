@@ -427,7 +427,7 @@ export const TeamManagementSection: React.FC<TeamManagementSectionProps> = ({
                             type="button"
                             onClick={() => setConfirmDeleteId(emp.id || null)}
                             aria-label="Excluir funcionário"
-                            className="btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                            className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
                             title="Excluir funcionário"
                           >
                             <Trash2 className="w-4 h-4" />

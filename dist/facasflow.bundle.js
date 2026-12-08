@@ -4760,6 +4760,7 @@ const LiquidSidebar = (props) => {
 exports.LiquidSidebar = LiquidSidebar;
 const HeaderBar = ({ activeSection, onSelectSection, searchQuery, onSearchChange, onOpenNewOrder, tenantName, userRole, isSuperAdmin = false, userName, onLogout, counts, }) => {
     const [drawerOpen, setDrawerOpen] = (0, react_1.useState)(false);
+    const [mobileSearchOpen, setMobileSearchOpen] = (0, react_1.useState)(false);
     (0, react_1.useEffect)(() => {
         if (typeof window === 'undefined' || !window.matchMedia)
             return;
@@ -4772,9 +4773,77 @@ const HeaderBar = ({ activeSection, onSelectSection, searchQuery, onSearchChange
         mq.addEventListener('change', onChange);
         return () => mq.removeEventListener('change', onChange);
     }, []);
+    const currentSectionMeta = exports.NAV_SECTIONS.find((s) => s.id === activeSection) || exports.NAV_SECTIONS[0];
+    const showNewOrderCta = userRole === 'admin' &&
+        (activeSection === 'bento_home' || activeSection === 'esteira');
+    const mobileMoreSections = [
+        'entregas',
+        'retornos',
+        'estoque',
+        'notas',
+        'equipe',
+        'configuracoes',
+    ];
+    const isMobileMoreActive = mobileMoreSections.includes(activeSection);
+    const mobileNavItems = userRole === 'operador'
+        ? [
+            {
+                id: 'esteira',
+                label: 'Esteira',
+                icon: lucide_react_1.Kanban,
+                badge: counts.inProduction > 0 ? counts.inProduction : undefined,
+            },
+            { id: 'entregas', label: 'Entregas', icon: lucide_react_1.Truck },
+            {
+                id: 'retornos',
+                label: 'Retornos',
+                icon: lucide_react_1.Wrench,
+                badge: counts.openReturns > 0 ? counts.openReturns : undefined,
+                alert: counts.openReturns > 0,
+            },
+            { id: 'estoque', label: 'Estoque', icon: lucide_react_1.Package },
+            { id: 'notas', label: 'Notas', icon: lucide_react_1.FileText },
+        ]
+        : [
+            { id: 'bento_home', label: 'Início', icon: lucide_react_1.LayoutGrid },
+            {
+                id: 'esteira',
+                label: 'Esteira',
+                icon: lucide_react_1.Kanban,
+                badge: counts.inProduction > 0 ? counts.inProduction : undefined,
+            },
+            { id: 'empresas', label: 'Empresas', icon: lucide_react_1.Building2 },
+            {
+                id: 'financeiro',
+                label: 'Finanças',
+                icon: lucide_react_1.PieChart,
+                badge: counts.overdue > 0 ? counts.overdue : undefined,
+                alert: counts.overdue > 0,
+            },
+        ];
     return (react_1.default.createElement(react_1.default.Fragment, null,
-        react_1.default.createElement("header", { className: "sticky lg:static top-0 z-20 flex flex-col gap-2.5 pt-[env(safe-area-inset-top)] pb-2 lg:pb-0 lg:pt-0 bg-gradient-to-b from-white/55 to-transparent lg:bg-none backdrop-blur-md lg:backdrop-blur-none -mx-3 px-3 sm:-mx-5 sm:px-5 lg:mx-0 lg:px-0 min-w-0", "data-purpose": "top-navigation-bar" },
-            react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0" },
+        react_1.default.createElement("header", { className: "sticky lg:static top-0 z-30 md:z-20 flex flex-col gap-0 md:gap-2.5 pt-[env(safe-area-inset-top)] lg:pt-0 pb-0 md:pb-2 lg:pb-0 -mx-4 px-4 md:-mx-5 md:px-5 lg:mx-0 lg:px-0 bg-white/75 md:bg-gradient-to-b md:from-white/55 md:to-transparent lg:bg-none backdrop-blur-xl md:backdrop-blur-md lg:backdrop-blur-none border-b border-white/75 md:border-b-0 shadow-xs md:shadow-none min-w-0", "data-purpose": "top-navigation-bar" },
+            react_1.default.createElement("div", { className: "md:hidden flex flex-col min-w-0" },
+                react_1.default.createElement("div", { className: "h-14 flex items-center justify-between gap-2 min-w-0" },
+                    react_1.default.createElement("div", { className: "flex items-center gap-2.5 min-w-0" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => setDrawerOpen(true), "aria-label": "Abrir menu de navega\u00E7\u00E3o", className: "min-h-[44px] min-w-[44px] rounded-full liquid-glass-pill flex items-center justify-center text-slate-800 hover:text-indigo-700 cursor-pointer shrink-0" },
+                            react_1.default.createElement(lucide_react_1.Menu, { className: "w-5 h-5 stroke-[2.2]" })),
+                        react_1.default.createElement("h1", { className: "text-base font-extrabold text-slate-900 truncate min-w-0" }, currentSectionMeta.shortLabel)),
+                    react_1.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => setMobileSearchOpen((v) => !v), "aria-label": mobileSearchOpen ? 'Fechar busca' : 'Buscar', "aria-expanded": mobileSearchOpen || Boolean(searchQuery), className: `min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${mobileSearchOpen || Boolean(searchQuery)
+                                ? 'bg-indigo-600 text-white shadow-sm'
+                                : 'liquid-glass-pill text-slate-700 hover:text-indigo-700'}` },
+                            react_1.default.createElement(lucide_react_1.Search, { className: "w-4 h-4 stroke-[2.2]" })),
+                        showNewOrderCta && (react_1.default.createElement("button", { type: "button", onClick: onOpenNewOrder, className: "min-h-[44px] bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs rounded-full px-3.5 py-2 inline-flex items-center gap-1 shadow-md shadow-indigo-600/25 border border-white/40 transition-all active:scale-95 cursor-pointer shrink-0" },
+                            react_1.default.createElement(lucide_react_1.Plus, { className: "w-3.5 h-3.5 stroke-[2.5]" }),
+                            react_1.default.createElement("span", null, "Nova OS"))))),
+                (mobileSearchOpen || Boolean(searchQuery)) && (react_1.default.createElement("div", { className: "pb-2.5 pt-0.5" },
+                    react_1.default.createElement("div", { className: "relative w-full" },
+                        react_1.default.createElement("div", { className: "absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500" },
+                            react_1.default.createElement(lucide_react_1.Search, { className: "w-4 h-4 stroke-[2.2]" })),
+                        react_1.default.createElement("input", { type: "text", value: searchQuery, onChange: (e) => onSearchChange(e.target.value), placeholder: "Buscar OS, empresa, CNPJ ou faca...", className: "liquid-glass-pill w-full min-h-[44px] pl-10 pr-11 py-2 rounded-full text-base text-slate-900 placeholder-slate-500 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition" }),
+                        searchQuery && (react_1.default.createElement("button", { type: "button", onClick: () => onSearchChange(''), "aria-label": "Limpar busca", className: "absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-xs font-bold text-slate-500 hover:text-slate-900 cursor-pointer" }, "\u2715")))))),
+            react_1.default.createElement("div", { className: "hidden md:flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0" },
                 react_1.default.createElement("div", { className: "flex items-center gap-2 sm:gap-3 flex-1 min-w-0" },
                     react_1.default.createElement("button", { type: "button", onClick: () => setDrawerOpen(true), "aria-label": "Abrir menu de navega\u00E7\u00E3o", className: "lg:hidden min-h-[44px] min-w-[44px] rounded-full liquid-glass-pill flex items-center justify-center text-slate-800 hover:text-indigo-700 cursor-pointer shrink-0" },
                         react_1.default.createElement(lucide_react_1.Menu, { className: "w-5 h-5 stroke-[2.2]" })),
@@ -4787,11 +4856,33 @@ const HeaderBar = ({ activeSection, onSelectSection, searchQuery, onSearchChange
                         react_1.default.createElement("input", { type: "text", value: searchQuery, onChange: (e) => onSearchChange(e.target.value), placeholder: "Buscar OS, empresa, CNPJ ou faca...", className: "liquid-glass-pill w-full min-h-[44px] pl-10 pr-10 py-2 rounded-full text-base text-slate-900 placeholder-slate-500 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition" }),
                         searchQuery && (react_1.default.createElement("button", { type: "button", onClick: () => onSearchChange(''), "aria-label": "Limpar busca", className: "absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-xs font-bold text-slate-500 hover:text-slate-900 cursor-pointer" }, "\u2715")))),
                 react_1.default.createElement("div", { className: "flex items-center gap-2 shrink-0" },
-                    userRole === 'admin' && (activeSection === 'bento_home' || activeSection === 'esteira') && (react_1.default.createElement("button", { type: "button", onClick: onOpenNewOrder, className: "min-h-[44px] bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs sm:text-sm rounded-full px-4 sm:px-5 py-2 flex items-center gap-2 shadow-lg shadow-indigo-600/30 border border-white/40 transition-all duration-200 active:scale-95 cursor-pointer" },
+                    showNewOrderCta && (react_1.default.createElement("button", { type: "button", onClick: onOpenNewOrder, className: "min-h-[44px] bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs sm:text-sm rounded-full px-4 sm:px-5 py-2 flex items-center gap-2 shadow-lg shadow-indigo-600/30 border border-white/40 transition-all duration-200 active:scale-95 cursor-pointer" },
                         react_1.default.createElement("span", null, "Nova OS"))),
                     react_1.default.createElement("button", { type: "button", onClick: onLogout, "aria-label": "Sair", className: "lg:hidden liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-bold text-slate-800 hover:text-rose-600 cursor-pointer", title: "Sair" },
                         react_1.default.createElement(lucide_react_1.LogOut, { className: "w-4 h-4" }),
                         react_1.default.createElement("span", { className: "hidden sm:inline" }, "Sair"))))),
+        react_1.default.createElement("nav", { "aria-label": "Navega\u00E7\u00E3o principal mobile", className: "fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/85 backdrop-blur-xl border-t border-white/80 shadow-[0_-8px_28px_rgba(15,23,42,0.10)] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]" },
+            react_1.default.createElement("div", { className: "grid grid-cols-5 gap-1 max-w-md mx-auto" },
+                mobileNavItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = activeSection === item.id;
+                    return (react_1.default.createElement("button", { key: item.id, type: "button", onClick: () => onSelectSection(item.id), className: `min-h-[48px] min-w-[44px] w-full rounded-2xl px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${isActive
+                            ? 'text-indigo-700 bg-indigo-500/15'
+                            : 'text-slate-600 hover:text-slate-900'}` },
+                        react_1.default.createElement(Icon, { className: "w-4 h-4 shrink-0" }),
+                        react_1.default.createElement("span", { className: "truncate max-w-full leading-tight" }, item.label),
+                        item.badge !== undefined && (react_1.default.createElement("span", { className: `absolute top-1 right-2 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${item.alert
+                                ? 'bg-rose-600 text-white'
+                                : isActive
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-slate-700 text-white'}` }, item.badge))));
+                }),
+                userRole === 'admin' && (react_1.default.createElement("button", { type: "button", onClick: () => setDrawerOpen(true), "aria-label": "Mais se\u00E7\u00F5es do menu", className: `min-h-[48px] min-w-[44px] w-full rounded-2xl px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${isMobileMoreActive || drawerOpen
+                        ? 'text-indigo-700 bg-indigo-500/15'
+                        : 'text-slate-600 hover:text-slate-900'}` },
+                    react_1.default.createElement(lucide_react_1.MoreHorizontal, { className: "w-4 h-4 shrink-0" }),
+                    react_1.default.createElement("span", { className: "truncate max-w-full leading-tight" }, "Mais"),
+                    (counts.openReturns > 0 || (counts.backupAlerts || 0) > 0) && (react_1.default.createElement("span", { className: "absolute top-1.5 right-3.5 w-2 h-2 rounded-full bg-rose-600" })))))),
         drawerOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[70] lg:hidden flex", role: "dialog", "aria-modal": "true", "aria-label": "Menu de navega\u00E7\u00E3o" },
             react_1.default.createElement("div", { onClick: () => setDrawerOpen(false), className: "fixed inset-0 bg-slate-900/45 backdrop-blur-sm" }),
             react_1.default.createElement("div", { className: "relative z-10 w-[280px] max-w-[85vw] h-[100dvh] liquid-glass p-5 rounded-r-[28px] shadow-2xl border-r border-white/75 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))]" },
@@ -4887,8 +4978,8 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
             lowLaminas: lowL,
         };
     }, [stock]);
-    return (react_1.default.createElement("div", { className: "space-y-5" },
-        react_1.default.createElement("section", { className: "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4", "data-purpose": "kpi-metrics-row" },
+    return (react_1.default.createElement("div", { className: "space-y-4 md:space-y-5" },
+        react_1.default.createElement("section", { className: "grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3 md:gap-4", "data-purpose": "kpi-metrics-row" },
             react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer" },
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("div", { className: "flex items-center justify-between gap-1" },
@@ -4967,8 +5058,8 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                         " ajuste(s)")),
                 react_1.default.createElement("div", { className: "mt-3 flex items-center gap-1.5" },
                     react_1.default.createElement("span", { className: "px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60" }, (0, financeEngine_1.formatBRL)(financials.overdueTotal))))),
-        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-12 gap-5" },
-            react_1.default.createElement("div", { className: "md:col-span-5 liquid-glass rounded-[28px] p-6 flex flex-col justify-between relative overflow-hidden" },
+        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5" },
+            react_1.default.createElement("div", { className: "md:col-span-5 liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between relative overflow-hidden" },
                 react_1.default.createElement("div", { className: "flex items-start justify-between gap-3" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("span", { className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60 backdrop-blur-md" },
@@ -4976,20 +5067,26 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                             "Opera\u00E7\u00E3o em Tempo Real"),
                         react_1.default.createElement("h2", { className: "text-2xl font-extrabold tracking-tight text-slate-900 mt-3 leading-snug frosted-text-depth" }, "Controle Industrial"),
                         react_1.default.createElement("p", { className: "text-xs font-medium text-slate-700 mt-1.5 max-w-sm leading-relaxed" }, "Rastreamento completo desde o arquivo CAD recebido at\u00E9 a sa\u00EDda log\u00EDstica e faturamento."))),
-                react_1.default.createElement("div", { className: "grid grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/60" },
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("span", { className: "text-[11px] font-semibold text-slate-600 block" }, "Facas Ativas"),
-                        react_1.default.createElement("span", { className: "text-3xl font-black text-slate-900 tracking-tight" }, activeProductionCount),
-                        react_1.default.createElement("span", { className: "text-[10px] font-bold text-indigo-700 block mt-0.5" }, "Na bancada")),
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("span", { className: "text-[11px] font-semibold text-slate-600 block" }, "Prontas"),
-                        react_1.default.createElement("span", { className: "text-3xl font-black text-emerald-700 tracking-tight" }, readyCount),
-                        react_1.default.createElement("span", { className: "text-[10px] font-bold text-slate-600 block mt-0.5" }, "Finalizadas")),
-                    react_1.default.createElement("div", null,
-                        react_1.default.createElement("span", { className: "text-[11px] font-semibold text-slate-600 block" }, "Empresas"),
-                        react_1.default.createElement("span", { className: "text-3xl font-black text-indigo-700 tracking-tight" }, companies.length),
-                        react_1.default.createElement("span", { className: "text-[10px] font-bold text-slate-600 block mt-0.5" }, "Cadastradas")))),
-            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "md:col-span-4 liquid-glass rounded-[28px] p-6 cursor-pointer flex flex-col justify-between group hover:-translate-y-0.5" },
+                react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/60" },
+                    react_1.default.createElement("div", { className: "flex items-center justify-between md:block p-2.5 md:p-0 rounded-2xl bg-white/40 md:bg-transparent" },
+                        react_1.default.createElement("div", null,
+                            react_1.default.createElement("span", { className: "text-[11px] font-semibold text-slate-600 block" }, "Facas Ativas"),
+                            react_1.default.createElement("span", { className: "text-[10px] font-bold text-indigo-700 block md:hidden mt-0.5" }, "Na bancada")),
+                        react_1.default.createElement("span", { className: "text-3xl font-black text-slate-900 tracking-tight md:block" }, activeProductionCount),
+                        react_1.default.createElement("span", { className: "hidden md:block text-[10px] font-bold text-indigo-700 mt-0.5" }, "Na bancada")),
+                    react_1.default.createElement("div", { className: "flex items-center justify-between md:block p-2.5 md:p-0 rounded-2xl bg-white/40 md:bg-transparent" },
+                        react_1.default.createElement("div", null,
+                            react_1.default.createElement("span", { className: "text-[11px] font-semibold text-slate-600 block" }, "Prontas"),
+                            react_1.default.createElement("span", { className: "text-[10px] font-bold text-slate-600 block md:hidden mt-0.5" }, "Finalizadas")),
+                        react_1.default.createElement("span", { className: "text-3xl font-black text-emerald-700 tracking-tight md:block" }, readyCount),
+                        react_1.default.createElement("span", { className: "hidden md:block text-[10px] font-bold text-slate-600 mt-0.5" }, "Finalizadas")),
+                    react_1.default.createElement("div", { className: "flex items-center justify-between md:block p-2.5 md:p-0 rounded-2xl bg-white/40 md:bg-transparent" },
+                        react_1.default.createElement("div", null,
+                            react_1.default.createElement("span", { className: "text-[11px] font-semibold text-slate-600 block" }, "Empresas"),
+                            react_1.default.createElement("span", { className: "text-[10px] font-bold text-slate-600 block md:hidden mt-0.5" }, "Cadastradas")),
+                        react_1.default.createElement("span", { className: "text-3xl font-black text-indigo-700 tracking-tight md:block" }, companies.length),
+                        react_1.default.createElement("span", { className: "hidden md:block text-[10px] font-bold text-slate-600 mt-0.5" }, "Cadastradas")))),
+            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "md:col-span-4 liquid-glass rounded-[28px] p-4 md:p-6 cursor-pointer flex flex-col justify-between group hover:-translate-y-0.5" },
                 react_1.default.createElement("div", { className: "flex items-center justify-between" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("span", { className: "text-xs font-bold text-slate-600 uppercase tracking-wider" }, "Pulso Financeiro"),
@@ -5000,7 +5097,7 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                             " t\u00EDtulos")),
                     react_1.default.createElement("div", { className: "w-10 h-10 rounded-full liquid-glass-pill group-hover:bg-indigo-600 text-slate-700 group-hover:text-indigo-700 flex items-center justify-center transition" },
                         react_1.default.createElement(lucide_react_1.ArrowUpRight, { className: "w-5 h-5" }))),
-                react_1.default.createElement("div", { className: "grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/60" },
+                react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/60" },
                     react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-indigo-500/10 border border-indigo-300/60 backdrop-blur-md" },
                         react_1.default.createElement("div", { className: "flex items-center gap-1.5 text-[11px] font-bold text-indigo-700" },
                             react_1.default.createElement(lucide_react_1.AlertCircle, { className: "w-3.5 h-3.5" }),
@@ -5017,13 +5114,13 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                         react_1.default.createElement("span", { className: "text-[10px] font-semibold text-slate-600" },
                             financials.unbilledCount,
                             " s/ cobran\u00E7a")))),
-            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "md:col-span-3 liquid-glass rounded-[28px] p-6 cursor-pointer flex flex-col justify-between hover:-translate-y-0.5" },
+            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "md:col-span-3 liquid-glass rounded-[28px] p-4 md:p-6 cursor-pointer flex flex-col justify-between hover:-translate-y-0.5 min-w-0" },
                 react_1.default.createElement("div", { className: "flex items-center justify-between" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("span", { className: "text-xs font-bold text-slate-600" }, "Modalidades"),
                         react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 mt-0.5" }, (0, financeEngine_1.formatBRL)(financials.totalVolume))),
                     react_1.default.createElement(lucide_react_1.CalendarClock, { className: "w-4 h-4 text-indigo-600" })),
-                react_1.default.createElement("div", { className: "flex items-end justify-between gap-2 h-28 pt-4" }, financials.byModality.map((item) => {
+                react_1.default.createElement("div", { className: "flex items-end justify-between gap-2 h-60 md:h-28 pt-4 min-w-0" }, financials.byModality.map((item) => {
                     const heightPct = Math.max(14, item.percentage);
                     return (react_1.default.createElement("div", { key: item.modality, className: "flex-1 min-w-0 flex flex-col items-center gap-1.5 h-full justify-end" },
                         react_1.default.createElement("span", { className: "text-[10px] font-extrabold text-slate-800" },
@@ -5034,9 +5131,9 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                                     height: `${heightPct}%`,
                                     backgroundColor: item.colorHex,
                                 }, className: "w-full rounded-xl transition-all duration-500 shadow-sm" })),
-                        react_1.default.createElement("span", { className: "text-[9px] font-bold text-slate-700 truncate max-w-full" }, financeEngine_1.PAYMENT_MODALITY_META[item.modality]?.short.split(' ')[0])));
+                        react_1.default.createElement("span", { className: "text-[10px] font-bold text-slate-700 truncate max-w-full" }, financeEngine_1.PAYMENT_MODALITY_META[item.modality]?.short.split(' ')[0])));
                 })))),
-        react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-6" },
+        react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-4 md:p-6" },
             react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-4" },
                 react_1.default.createElement("div", { className: "flex items-center gap-2.5" },
                     react_1.default.createElement("div", { className: "w-9 h-9 rounded-2xl bg-indigo-500/15 border border-indigo-300/60 flex items-center justify-center text-indigo-700" },
@@ -5044,10 +5141,10 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 frosted-text-depth" }, "Esteira F\u00EDsica da Oficina"),
                         react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600" }, "Vis\u00E3o instant\u00E2nea de onde est\u00E1 cada faca neste momento"))),
-                react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('esteira'), className: "liquid-glass-pill inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-slate-800 hover:text-indigo-700 cursor-pointer" },
+                react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('esteira'), className: "liquid-glass-pill min-h-[44px] md:min-h-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-slate-800 hover:text-indigo-700 cursor-pointer" },
                     react_1.default.createElement("span", null, "Abrir Esteira Completa"),
                     react_1.default.createElement(lucide_react_1.ArrowUpRight, { className: "w-3.5 h-3.5" }))),
-            react_1.default.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" }, financeEngine_1.PRODUCTION_STAGES.map((st) => {
+            react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3" }, financeEngine_1.PRODUCTION_STAGES.map((st) => {
                 const count = stageCounts[st.id] || 0;
                 return (react_1.default.createElement("div", { key: st.id, onClick: () => onNavigate('esteira'), className: "p-4 rounded-2xl liquid-glass-subtle hover:bg-white/45 transition cursor-pointer flex flex-col justify-between" },
                     react_1.default.createElement("div", { className: "flex items-center justify-between" },
@@ -5058,14 +5155,14 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                     react_1.default.createElement("p", { className: "text-2xl font-black text-slate-900 mt-2" }, count),
                     react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 mt-1 block truncate" }, st.label)));
             }))),
-        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5" },
-            react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-6 flex flex-col justify-between" },
+        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-5" },
+            react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between" },
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("div", { className: "flex items-center justify-between mb-4" },
                         react_1.default.createElement("div", { className: "flex items-center gap-2" },
                             react_1.default.createElement(lucide_react_1.Building2, { className: "w-4 h-4 text-indigo-600" }),
                             react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" }, "Empresas & Ferramental")),
-                        react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('empresas'), className: "text-xs font-bold text-indigo-700 hover:underline flex items-center gap-0.5 cursor-pointer" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('empresas'), className: "min-h-[44px] md:min-h-0 px-2 md:px-0 text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer" },
                             "Ver CRM ",
                             react_1.default.createElement(lucide_react_1.ArrowUpRight, { className: "w-3.5 h-3.5" }))),
                     react_1.default.createElement("div", { className: "space-y-2.5" }, companies.length === 0 ? (react_1.default.createElement("div", { className: "p-6 rounded-2xl border border-dashed border-white/70 text-center text-xs font-medium text-slate-600" }, "Nenhuma empresa cadastrada.")) : (companies.slice(0, 4).map((comp) => {
@@ -5081,13 +5178,13 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                                 compCount,
                                 " facas")));
                     }))))),
-            react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-6 flex flex-col justify-between" },
+            react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between" },
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("div", { className: "flex items-center justify-between mb-4" },
                         react_1.default.createElement("div", { className: "flex items-center gap-2" },
                             react_1.default.createElement(lucide_react_1.Truck, { className: "w-4 h-4 text-emerald-600" }),
                             react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" }, "Log\u00EDstica de Sa\u00EDda")),
-                        react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('entregas'), className: "text-xs font-bold text-indigo-700 hover:underline flex items-center gap-0.5 cursor-pointer" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('entregas'), className: "min-h-[44px] md:min-h-0 px-2 md:px-0 text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer" },
                             "Ver Sa\u00EDdas ",
                             react_1.default.createElement(lucide_react_1.ArrowUpRight, { className: "w-3.5 h-3.5" }))),
                     react_1.default.createElement("div", { className: "space-y-2.5" }, deliveries.length === 0 ? (react_1.default.createElement("div", { className: "p-6 rounded-2xl border border-dashed border-white/70 text-center text-xs font-medium text-slate-600" }, "Nenhuma sa\u00EDda registrada.")) : (deliveries.slice(0, 3).map((del) => (react_1.default.createElement("div", { key: del.id, onClick: () => onNavigate('entregas'), className: "p-3 rounded-2xl liquid-glass-subtle hover:bg-white/45 transition cursor-pointer" },
@@ -5101,13 +5198,13 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                             del.carrierOrPersonName,
                             " \u2022 ",
                             del.dispatchedAt)))))))),
-            react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-6 flex flex-col justify-between" },
+            react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between" },
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("div", { className: "flex items-center justify-between mb-4" },
                         react_1.default.createElement("div", { className: "flex items-center gap-2" },
                             react_1.default.createElement(lucide_react_1.Wrench, { className: "w-4 h-4 text-amber-600" }),
                             react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" }, "Retornos & Garantia")),
-                        react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('retornos'), className: "text-xs font-bold text-indigo-700 hover:underline flex items-center gap-0.5 cursor-pointer" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('retornos'), className: "min-h-[44px] md:min-h-0 px-2 md:px-0 text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer" },
                             "Ver Bancada ",
                             react_1.default.createElement(lucide_react_1.ArrowUpRight, { className: "w-3.5 h-3.5" }))),
                     react_1.default.createElement("div", { className: "space-y-2.5" }, returns.length === 0 ? (react_1.default.createElement("div", { className: "p-6 rounded-2xl border border-dashed border-white/70 text-center text-xs font-medium text-slate-600" }, "Nenhum retorno registrado.")) : (returns.slice(0, 3).map((ret) => {
@@ -5123,13 +5220,13 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                                 "Motivo: ",
                                 ret.reason)));
                     }))))),
-            react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-6 flex flex-col justify-between" },
+            react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between" },
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("div", { className: "flex items-center justify-between mb-4" },
                         react_1.default.createElement("div", { className: "flex items-center gap-2" },
                             react_1.default.createElement(lucide_react_1.Package, { className: "w-4 h-4 text-indigo-600" }),
                             react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" }, "Estoque em Falta")),
-                        react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('estoque'), className: "text-xs font-bold text-indigo-700 hover:underline flex items-center gap-0.5 cursor-pointer" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => onNavigate('estoque'), className: "min-h-[44px] md:min-h-0 px-2 md:px-0 text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer" },
                             "Ver Estoque ",
                             react_1.default.createElement(lucide_react_1.ArrowUpRight, { className: "w-3.5 h-3.5" }))),
                     react_1.default.createElement("div", { className: "space-y-2.5" },
@@ -5367,7 +5464,7 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, searchQuery
             react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 max-w-md mx-auto" }, "Utilize o formul\u00E1rio acima ou o bot\u00E3o \"Nova OS\" para cadastrar seu primeiro cliente e iniciar o controle de ferramental."))) : (react_1.default.createElement("div", { className: "space-y-5" },
             react_1.default.createElement("div", { className: "space-y-3" },
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                    react_1.default.createElement("button", { type: "button", onClick: () => setIsCompaniesOpen((prev) => !prev), "aria-expanded": isCompaniesOpen, className: `min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${isCompaniesOpen
+                    react_1.default.createElement("button", { type: "button", onClick: () => setIsCompaniesOpen((prev) => !prev), "aria-expanded": isCompaniesOpen, className: `min-h-[44px] md:min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${isCompaniesOpen
                             ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-md border border-white/40'
                             : 'liquid-glass-pill text-slate-700 hover:bg-white/70'}` },
                         react_1.default.createElement(lucide_react_1.Building2, { className: "w-3.5 h-3.5" }),
@@ -5413,12 +5510,12 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, searchQuery
                                         react_1.default.createElement("button", { type: "button", onClick: (e) => {
                                                 e.stopPropagation();
                                                 openEditCompanyForm(comp);
-                                            }, className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar empresa", "aria-label": "Editar empresa" },
+                                            }, className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar empresa", "aria-label": "Editar empresa" },
                                             react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3.5 h-3.5" })),
                                         react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingKey), onClick: (e) => {
                                                 e.stopPropagation();
                                                 void handleDeleteComp(comp.id);
-                                            }, className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir empresa e facas vinculadas", "aria-label": "Excluir empresa" }, isDeletingThis ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
+                                            }, className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir empresa e facas vinculadas", "aria-label": "Excluir empresa" }, isDeletingThis ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
                                 react_1.default.createElement("div", { className: "mt-4 pt-3 border-t border-white/55 flex items-center justify-between text-xs text-slate-700" },
                                     react_1.default.createElement("div", { className: "flex items-center gap-3" },
                                         react_1.default.createElement("span", { className: "flex items-center gap-1 font-medium" },
@@ -5449,9 +5546,9 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, searchQuery
                         react_1.default.createElement("div", { className: "p-3.5 rounded-2xl liquid-glass-subtle text-right" },
                             react_1.default.createElement("span", { className: "text-[10px] font-bold uppercase text-slate-600 block" }, "Volume Total Cadastrado"),
                             react_1.default.createElement("span", { className: "text-xl font-black text-emerald-700 font-mono" }, (0, financeEngine_1.formatBRL)(companyTotalValue))),
-                        react_1.default.createElement("button", { type: "button", onClick: () => openEditCompanyForm(activeCompany), className: "btn-compact w-10 h-10 rounded-2xl liquid-glass-pill text-slate-600 hover:text-indigo-700 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar esta empresa", "aria-label": "Editar empresa" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => openEditCompanyForm(activeCompany), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-10 md:h-10 rounded-2xl liquid-glass-pill text-slate-600 hover:text-indigo-700 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar esta empresa", "aria-label": "Editar empresa" },
                             react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4" })),
-                        react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingKey), onClick: () => void handleDeleteComp(activeCompany.id), className: "btn-compact w-10 h-10 rounded-2xl liquid-glass-pill disabled:opacity-50 text-slate-600 hover:text-rose-700 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir esta empresa", "aria-label": "Excluir empresa" }, deletingKey === `comp:${activeCompany.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))),
+                        react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingKey), onClick: () => void handleDeleteComp(activeCompany.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-10 md:h-10 rounded-2xl liquid-glass-pill disabled:opacity-50 text-slate-600 hover:text-rose-700 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir esta empresa", "aria-label": "Excluir empresa" }, deletingKey === `comp:${activeCompany.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))),
                 react_1.default.createElement("div", { className: "space-y-2.5" },
                     react_1.default.createElement("h4", { className: "text-xs font-bold uppercase tracking-wider text-slate-600" },
                         "Hist\u00F3rico de Facas Associadas \u2022 ",
@@ -5545,10 +5642,10 @@ const OrderKanbanCard = react_1.default.memo(({ order, userRole, isPending, isEx
                 react_1.default.createElement("span", { className: "px-1.5 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-300/60 font-mono text-[10px] font-bold text-indigo-800 shrink-0" }, order.id),
                 react_1.default.createElement("span", { className: `px-1.5 py-0.5 rounded-full text-[9px] font-bold border truncate max-w-[92px] ${modMeta?.badgeClass}`, title: modMeta?.label }, modMeta?.short)),
             react_1.default.createElement("div", { className: "flex items-center gap-1 shrink-0" },
-                react_1.default.createElement("button", { type: "button", onClick: () => onToggleExpand(order.id), className: "btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes', "aria-label": isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes' }, isExpanded ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-3 h-3" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-3 h-3" }))),
-                canEditOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onEditOrder?.(order), className: "btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Editar esta OS", "aria-label": "Editar esta OS" },
+                react_1.default.createElement("button", { type: "button", onClick: () => onToggleExpand(order.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes', "aria-label": isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes' }, isExpanded ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-3 h-3" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-3 h-3" }))),
+                canEditOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onEditOrder?.(order), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Editar esta OS", "aria-label": "Editar esta OS" },
                     react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3 h-3" }))),
-                canDeleteOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onDeleteOrder(order.id), className: "btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Excluir esta OS", "aria-label": "Excluir esta OS" },
+                canDeleteOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onDeleteOrder(order.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Excluir esta OS", "aria-label": "Excluir esta OS" },
                     react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3 h-3" }))))),
         react_1.default.createElement("div", { className: "min-w-0" },
             react_1.default.createElement("span", { className: "text-[11px] font-bold text-slate-600 block truncate" }, order.companyName),
@@ -5586,15 +5683,15 @@ const OrderKanbanCard = react_1.default.memo(({ order, userRole, isPending, isEx
                 react_1.default.createElement("span", { className: "truncate" }, isPending ? 'Salvando...' : order.stageUpdatedAt)),
             react_1.default.createElement("span", { className: "font-mono font-extrabold text-emerald-700 shrink-0" }, (0, financeEngine_1.formatBRL)(order.amount))),
         react_1.default.createElement("div", { className: "flex items-center gap-1 pt-0.5 min-w-0" },
-            prevStage && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onMoveStage(order.id, prevStage), className: "btn-compact w-7 h-7 rounded-xl bg-white/65 hover:bg-white/95 disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Voltar etapa anterior", "aria-label": "Voltar etapa anterior" },
+            prevStage && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onMoveStage(order.id, prevStage), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-xl bg-white/65 hover:bg-white/95 disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Voltar etapa anterior", "aria-label": "Voltar etapa anterior" },
                 react_1.default.createElement(lucide_react_1.ArrowLeft, { className: "w-3.5 h-3.5" }))),
-            nextStage ? (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onMoveStage(order.id, nextStage), className: `btn-compact flex-1 min-w-0 py-1.5 px-2 rounded-xl text-[10px] font-bold disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer ${isFinalizingStep
+            nextStage ? (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onMoveStage(order.id, nextStage), className: `btn-compact flex-1 min-w-0 min-h-[44px] md:min-h-0 py-1.5 px-2 rounded-xl text-[10px] font-bold disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer ${isFinalizingStep
                     ? 'bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600'
                     : 'bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600'}`, title: isFinalizingStep
                     ? 'Concluir e mover para Facas Prontas'
                     : 'Avançar para a próxima etapa' },
                 react_1.default.createElement("span", { className: "truncate" }, isFinalizingStep ? 'Concluir Faca' : 'Avançar'),
-                isFinalizingStep ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-3 h-3 shrink-0" })) : (react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-3 h-3 stroke-[2.2] shrink-0" })))) : (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onQuickRegisterDelivery(order), className: "btn-compact flex-1 min-w-0 py-1.5 px-2 rounded-xl text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer" },
+                isFinalizingStep ? (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-3 h-3 shrink-0" })) : (react_1.default.createElement(lucide_react_1.ArrowRight, { className: "w-3 h-3 stroke-[2.2] shrink-0" })))) : (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onQuickRegisterDelivery(order), className: "btn-compact flex-1 min-w-0 min-h-[44px] md:min-h-0 py-1.5 px-2 rounded-xl text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer" },
                 react_1.default.createElement(lucide_react_1.Truck, { className: "w-3 h-3 shrink-0" }),
                 react_1.default.createElement("span", { className: "truncate" }, "Despachar"))))));
 });
@@ -5612,10 +5709,10 @@ const StoredOrderMiniCard = react_1.default.memo(({ order, isPending, isExpanded
                             ? 'bg-emerald-500/15 text-emerald-800 border-emerald-300/60'
                             : 'bg-white/70 text-slate-700 border-white/80'}` }, order.paymentStatus === 'pago' ? 'Pago' : 'Não Pago')),
                 react_1.default.createElement("div", { className: "flex items-center gap-1 shrink-0" },
-                    react_1.default.createElement("button", { type: "button", onClick: () => onToggleExpand(order.id), className: "btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: isExpanded ? 'Recolher detalhes' : 'Visualizar detalhes', "aria-label": isExpanded ? 'Recolher detalhes' : 'Visualizar detalhes' }, isExpanded ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-3 h-3" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-3 h-3" }))),
-                    canEditOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onEditOrder?.(order), className: "btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Editar esta OS", "aria-label": "Editar esta OS" },
+                    react_1.default.createElement("button", { type: "button", onClick: () => onToggleExpand(order.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: isExpanded ? 'Recolher detalhes' : 'Visualizar detalhes', "aria-label": isExpanded ? 'Recolher detalhes' : 'Visualizar detalhes' }, isExpanded ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-3 h-3" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-3 h-3" }))),
+                    canEditOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onEditOrder?.(order), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Editar esta OS", "aria-label": "Editar esta OS" },
                         react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3 h-3" }))),
-                    canDeleteOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onDeleteOrder(order.id), className: "btn-compact w-6 h-6 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Excluir esta OS", "aria-label": "Excluir esta OS" },
+                    canDeleteOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onDeleteOrder(order.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-6 md:h-6 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition-colors cursor-pointer shrink-0", title: "Excluir esta OS", "aria-label": "Excluir esta OS" },
                         react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3 h-3" }))))),
             react_1.default.createElement("div", { className: "min-w-0 space-y-1" },
                 react_1.default.createElement("span", { className: "text-[11px] font-bold text-slate-600 block break-words leading-tight" }, order.companyName),
@@ -5669,10 +5766,10 @@ const StoredOrderMiniCard = react_1.default.memo(({ order, isPending, isExpanded
                                 : (0, financeEngine_1.formatDateBR)(order.createdAt)))),
                 react_1.default.createElement("span", { className: "font-mono font-extrabold text-emerald-700 shrink-0" }, (0, financeEngine_1.formatBRL)(order.amount)))),
         react_1.default.createElement("div", { className: "flex items-center gap-1.5 pt-0.5 min-w-0" },
-            react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onMoveStage(order.id, 'faca_ajustada'), className: "btn-compact px-2 py-1.5 rounded-lg text-[10px] font-bold bg-white/70 hover:bg-white disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0", title: "Retornar para Faca Ajustada" },
+            react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onMoveStage(order.id, 'faca_ajustada'), className: "btn-compact min-h-[44px] md:min-h-0 px-3 md:px-2 py-1.5 rounded-lg text-[10px] font-bold bg-white/70 hover:bg-white disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0", title: "Retornar para Faca Ajustada" },
                 react_1.default.createElement(lucide_react_1.RotateCcw, { className: "w-3 h-3 shrink-0" }),
                 react_1.default.createElement("span", null, "Reabrir")),
-            react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onQuickRegisterDelivery(order), className: "btn-compact flex-1 min-w-0 py-1.5 px-2 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer", title: "Registrar sa\u00EDda e despacho log\u00EDstico" },
+            react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onQuickRegisterDelivery(order), className: "btn-compact flex-1 min-w-0 min-h-[44px] md:min-h-0 py-1.5 px-2 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1 transition-colors cursor-pointer", title: "Registrar sa\u00EDda e despacho log\u00EDstico" },
                 react_1.default.createElement(lucide_react_1.Truck, { className: "w-3 h-3 shrink-0" }),
                 react_1.default.createElement("span", null, "Despachar")))));
 });
@@ -5691,7 +5788,7 @@ const StoredOrdersSubsection = ({ storedOrders, storedTotalVolume, recentCount, 
                     financeEngine_1.MAX_RECENT_FINISHED_ORDERS,
                     " mais recentes, organizado em grade compacta."))),
         react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-            onBackToFinished && (react_1.default.createElement("button", { type: "button", onClick: onBackToFinished, className: "liquid-glass-pill px-3.5 py-2 rounded-full text-xs font-bold text-emerald-800 hover:bg-white/80 inline-flex items-center gap-1.5 transition cursor-pointer" },
+            onBackToFinished && (react_1.default.createElement("button", { type: "button", onClick: onBackToFinished, className: "liquid-glass-pill min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-full text-xs font-bold text-emerald-800 hover:bg-white/80 inline-flex items-center gap-1.5 transition cursor-pointer" },
                 react_1.default.createElement(lucide_react_1.ArrowLeft, { className: "w-3.5 h-3.5" }),
                 react_1.default.createElement("span", null,
                     "Facas Finalizadas (",
@@ -5756,7 +5853,7 @@ const ProductionKanban = ({ orders, allOrders, userRole, pendingOrderIds = [], m
                     financeEngine_1.MAX_RECENT_FINISHED_ORDERS,
                     " facas mais recentes ficam em Facas Finalizadas e as anteriores seguem para Facas Armazenadas.")),
             react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                react_1.default.createElement("button", { type: "button", onClick: () => setActiveView('producao'), className: `min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${activeView === 'producao'
+                react_1.default.createElement("button", { type: "button", onClick: () => setActiveView('producao'), className: `min-h-[44px] md:min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${activeView === 'producao'
                         ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-md border border-white/40'
                         : 'liquid-glass-pill text-slate-700'}` },
                     react_1.default.createElement(lucide_react_1.Kanban, { className: "w-3.5 h-3.5" }),
@@ -5779,7 +5876,7 @@ const ProductionKanban = ({ orders, allOrders, userRole, pendingOrderIds = [], m
                             }
                             setDraggedId(null);
                         }
-                    }, className: `min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${activeView === 'prontas'
+                    }, className: `min-h-[44px] md:min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${activeView === 'prontas'
                         ? 'bg-gradient-to-r from-emerald-600 to-emerald-700 text-white shadow-md border border-white/40'
                         : dragOverStage === 'faca_pronta'
                             ? 'bg-emerald-500/25 text-emerald-900 ring-2 ring-emerald-500 border border-emerald-400'
@@ -5789,7 +5886,7 @@ const ProductionKanban = ({ orders, allOrders, userRole, pendingOrderIds = [], m
                     react_1.default.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-extrabold ${activeView === 'prontas'
                             ? 'bg-white/25 text-white'
                             : 'bg-emerald-500/15 text-emerald-800 border border-emerald-300/60'}` }, recentFinished.length)),
-                react_1.default.createElement("button", { type: "button", onClick: () => setActiveView('armazenadas'), className: `min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${activeView === 'armazenadas'
+                react_1.default.createElement("button", { type: "button", onClick: () => setActiveView('armazenadas'), className: `min-h-[44px] md:min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${activeView === 'armazenadas'
                         ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-md border border-white/40'
                         : 'liquid-glass-pill text-slate-700'}`, title: `Visualizar todas as ${storedFinished.length} facas armazenadas (${allFinished.length} finalizadas no total)` },
                     react_1.default.createElement(lucide_react_1.Archive, { className: "w-3.5 h-3.5" }),
@@ -5871,10 +5968,10 @@ const ProductionKanban = ({ orders, allOrders, userRole, pendingOrderIds = [], m
                                             ? 'bg-emerald-500/15 text-emerald-800 border-emerald-300/60'
                                             : 'bg-white/70 text-slate-700 border-white/80'}` }, order.paymentStatus === 'pago' ? 'Pago' : 'Não Pago')),
                                 react_1.default.createElement("div", { className: "flex items-center gap-1 shrink-0" },
-                                    react_1.default.createElement("button", { type: "button", onClick: () => handleToggleExpand(order.id), className: "btn-compact w-7 h-7 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0", title: isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes', "aria-label": isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes' }, isExpanded ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-3.5 h-3.5" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-3.5 h-3.5" }))),
-                                    canEditOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onEditOrder?.(order), className: "btn-compact w-7 h-7 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar esta OS", "aria-label": "Editar esta OS" },
+                                    react_1.default.createElement("button", { type: "button", onClick: () => handleToggleExpand(order.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-lg bg-white/65 hover:bg-white/95 text-slate-600 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0", title: isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes', "aria-label": isExpanded ? 'Recolher detalhes' : 'Exibir mais detalhes' }, isExpanded ? (react_1.default.createElement(lucide_react_1.ChevronUp, { className: "w-3.5 h-3.5" })) : (react_1.default.createElement(lucide_react_1.ChevronDown, { className: "w-3.5 h-3.5" }))),
+                                    canEditOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onEditOrder?.(order), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-lg bg-white/65 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-500 hover:text-indigo-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar esta OS", "aria-label": "Editar esta OS" },
                                         react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3.5 h-3.5" }))),
-                                    canDeleteOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onDeleteOrder(order.id), className: "btn-compact w-7 h-7 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir esta OS", "aria-label": "Excluir esta OS" },
+                                    canDeleteOrder && (react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onDeleteOrder(order.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-lg bg-white/65 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/80 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir esta OS", "aria-label": "Excluir esta OS" },
                                         react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
                             react_1.default.createElement("div", { className: "min-w-0" },
                                 react_1.default.createElement("span", { className: "text-xs font-bold text-slate-600 block truncate" }, order.companyName),
@@ -5918,10 +6015,10 @@ const ProductionKanban = ({ orders, allOrders, userRole, pendingOrderIds = [], m
                                                 : '—'))),
                                 react_1.default.createElement("span", { className: "font-mono font-extrabold text-emerald-700 shrink-0" }, (0, financeEngine_1.formatBRL)(order.amount)))),
                         react_1.default.createElement("div", { className: "flex items-center gap-2 pt-1" },
-                            react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onMoveStage(order.id, 'faca_ajustada'), className: "btn-compact px-3 py-2 rounded-xl text-[11px] font-bold bg-white/70 hover:bg-white disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center gap-1 transition cursor-pointer shrink-0", title: "Retornar para Faca Ajustada" },
+                            react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onMoveStage(order.id, 'faca_ajustada'), className: "btn-compact min-h-[44px] md:min-h-0 px-3 py-2 rounded-xl text-[11px] font-bold bg-white/70 hover:bg-white disabled:opacity-50 text-slate-700 border border-white/80 flex items-center justify-center gap-1 transition cursor-pointer shrink-0", title: "Retornar para Faca Ajustada" },
                                 react_1.default.createElement(lucide_react_1.RotateCcw, { className: "w-3.5 h-3.5" }),
                                 react_1.default.createElement("span", null, "Reabrir")),
-                            react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onQuickRegisterDelivery(order), className: "btn-compact flex-1 py-2 px-3 rounded-xl text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer" },
+                            react_1.default.createElement("button", { type: "button", disabled: isPending, onClick: () => onQuickRegisterDelivery(order), className: "btn-compact flex-1 min-h-[44px] md:min-h-0 py-2 px-3 rounded-xl text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white border border-white/40 shadow-sm flex items-center justify-center gap-1.5 transition cursor-pointer" },
                                 react_1.default.createElement(lucide_react_1.Truck, { className: "w-3.5 h-3.5 shrink-0" }),
                                 react_1.default.createElement("span", null, "Despachar / Sa\u00EDda")))));
                 })))),
@@ -5981,7 +6078,7 @@ const ResponsiveCategoryChart = ({ items, total, }) => {
         if (!el || typeof ResizeObserver === 'undefined')
             return;
         const update = () => {
-            const next = Math.max(260, Math.round(el.getBoundingClientRect().width));
+            const next = Math.max(200, Math.round(el.getBoundingClientRect().width));
             setWidth(next);
         };
         update();
@@ -5989,7 +6086,7 @@ const ResponsiveCategoryChart = ({ items, total, }) => {
             for (const entry of entries) {
                 const w = Math.round(entry.contentRect.width);
                 if (w > 0)
-                    setWidth(Math.max(260, w));
+                    setWidth(Math.max(200, w));
             }
         });
         observer.observe(el);
@@ -6001,13 +6098,13 @@ const ResponsiveCategoryChart = ({ items, total, }) => {
     }
     const isCompact = width < 640;
     const maxAmount = Math.max(...items.map((i) => i.amount), 1);
-    const svgWidth = Math.max(260, isCompact ? width - 16 : Math.min(540, Math.round(width * 0.56)));
+    const svgWidth = Math.max(200, isCompact ? width - 16 : Math.min(540, Math.round(width * 0.56)));
     const barHeight = 22;
     const rowGap = 14;
     const topPad = 8;
     const svgHeight = topPad * 2 + items.length * (barHeight + rowGap) - rowGap;
     return (react_1.default.createElement("div", { ref: containerRef, className: "w-full min-w-0 flex flex-col md:flex-row md:items-start gap-5" },
-        react_1.default.createElement("div", { className: "w-full md:w-[58%] min-w-0" },
+        react_1.default.createElement("div", { className: "w-full md:w-[58%] min-w-0 h-60 md:h-auto overflow-y-auto md:overflow-visible pr-1 md:pr-0" },
             react_1.default.createElement("svg", { width: "100%", height: svgHeight, viewBox: `0 0 ${svgWidth} ${svgHeight}`, role: "img", "aria-label": "Gr\u00E1fico de despesas por categoria", className: "overflow-visible block" }, items.map((item, idx) => {
                 const y = topPad + idx * (barHeight + rowGap);
                 const trackW = Math.max(80, svgWidth - 8);
@@ -6016,7 +6113,7 @@ const ResponsiveCategoryChart = ({ items, total, }) => {
                     react_1.default.createElement("title", null, `${item.label}: ${(0, financeEngine_1.formatBRL)(item.amount)} (${item.percentage.toFixed(1)}%)`),
                     react_1.default.createElement("rect", { x: 0, y: y, width: trackW, height: barHeight, rx: 11, fill: "rgba(255,255,255,0.65)", stroke: "rgba(255,255,255,0.9)", strokeWidth: 1 }),
                     react_1.default.createElement("rect", { x: 0, y: y, width: barW, height: barHeight, rx: 11, fill: item.colorHex }),
-                    react_1.default.createElement("text", { x: barW > 74 ? 10 : barW + 8, y: y + 15, fontSize: 11, fontWeight: 700, fill: barW > 74 ? '#ffffff' : '#1e293b', style: { fontFamily: 'ui-sans-serif, system-ui, sans-serif' } },
+                    react_1.default.createElement("text", { x: barW > 74 ? 10 : barW + 8, y: y + 15, fontSize: isCompact ? 10 : 11, fontWeight: 700, fill: barW > 74 ? '#ffffff' : '#1e293b', style: { fontFamily: 'ui-sans-serif, system-ui, sans-serif' } },
                         item.percentage.toFixed(1),
                         "%")));
             }))),
@@ -6475,17 +6572,17 @@ const ExpensesSection = ({ expenses, canEdit, onCreateExpense, onUpdateExpense, 
                                     react_1.default.createElement("span", { className: `w-1.5 h-1.5 rounded-full ${statusMeta?.dotClass}` }),
                                     statusMeta?.label)),
                             react_1.default.createElement("span", { className: "font-mono text-base font-black text-slate-900 shrink-0" }, (0, financeEngine_1.formatBRL)(exp.valor))),
-                        react_1.default.createElement("div", { className: "grid grid-cols-2 gap-x-3 gap-y-1 text-xs min-w-0" },
+                        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-3 gap-y-1 text-xs min-w-0" },
                             react_1.default.createElement("div", { className: "min-w-0" },
                                 react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Compet\u00EAncia"),
                                 react_1.default.createElement("span", { className: "font-bold text-slate-800" }, (0, financeEngine_1.formatDateBR)(exp.data_competencia))),
                             react_1.default.createElement("div", { className: "min-w-0" },
                                 react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Pagamento"),
                                 react_1.default.createElement("span", { className: "font-bold text-slate-800" }, payMeta?.label || exp.forma_pagamento)),
-                            exp.descricao && (react_1.default.createElement("div", { className: "col-span-2 min-w-0" },
+                            exp.descricao && (react_1.default.createElement("div", { className: "md:col-span-2 min-w-0" },
                                 react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Descri\u00E7\u00E3o"),
                                 react_1.default.createElement("span", { className: "font-semibold text-slate-900 break-words" }, exp.descricao))),
-                            exp.fornecedor && (react_1.default.createElement("div", { className: "col-span-2 min-w-0" },
+                            exp.fornecedor && (react_1.default.createElement("div", { className: "md:col-span-2 min-w-0" },
                                 react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Fornecedor"),
                                 react_1.default.createElement("span", { className: "font-semibold text-slate-800 break-words" }, exp.fornecedor))),
                             exp.data_vencimento && (react_1.default.createElement("div", { className: "min-w-0" },
@@ -6514,11 +6611,11 @@ const ExpensesSection = ({ expenses, canEdit, onCreateExpense, onUpdateExpense, 
                                     ['valor', 'Valor'],
                                     ['forma_pagamento', 'Pagamento'],
                                     ['status', 'Status'],
-                                ].map(([field, label]) => (react_1.default.createElement("th", { key: field, className: "py-3 px-3.5 font-extrabold" },
+                                ].map(([field, label]) => (react_1.default.createElement("th", { key: field, className: "py-3 px-3.5 font-extrabold whitespace-nowrap" },
                                     react_1.default.createElement("button", { type: "button", onClick: () => toggleSort(field), className: "inline-flex items-center gap-1 hover:text-indigo-700 cursor-pointer min-h-[32px]" },
                                         react_1.default.createElement("span", null, label),
                                         react_1.default.createElement(lucide_react_1.ArrowDownUp, { className: "w-3 h-3 opacity-60" }))))),
-                                react_1.default.createElement("th", { className: "py-3 px-4 text-right font-extrabold" }, "A\u00E7\u00F5es"))),
+                                react_1.default.createElement("th", { className: "py-3 px-4 text-right font-extrabold whitespace-nowrap" }, "A\u00E7\u00F5es"))),
                         react_1.default.createElement("tbody", { className: "divide-y divide-white/45 text-xs" }, filteredExpenses.map((exp) => {
                             const eff = (0, financeEngine_1.computeExpenseEffectiveStatus)(exp, todayGoiasIso);
                             const statusMeta = financeEngine_1.EXPENSE_STATUS_META[eff];
@@ -6556,7 +6653,7 @@ const ExpensesSection = ({ expenses, canEdit, onCreateExpense, onUpdateExpense, 
                                         react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" })))) : (react_1.default.createElement("span", { className: "text-[11px] text-slate-400" }, "Somente leitura")))));
                         }))))))),
         formOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4" },
-            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": editingId ? 'Editar despesa' : 'Nova despesa', className: "liquid-glass w-full md:max-w-2xl max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80" },
+            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": editingId ? 'Editar despesa' : 'Nova despesa', className: "liquid-glass w-full md:max-w-2xl max-h-[85dvh] md:max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80 animate-bottom-sheet" },
                 react_1.default.createElement("div", { className: "px-5 py-4 border-b border-white/60 flex items-center justify-between gap-2 shrink-0" },
                     react_1.default.createElement("div", { className: "min-w-0" },
                         react_1.default.createElement("h4", { className: "text-base sm:text-lg font-extrabold text-slate-900" }, editingId ? 'Editar Despesa' : 'Lançar Nova Despesa'),
@@ -6670,7 +6767,7 @@ const ExpensesSection = ({ expenses, canEdit, onCreateExpense, onUpdateExpense, 
                         saving && react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" }),
                         react_1.default.createElement("span", null, "Salvar")))))),
         deleteTarget && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4" },
-            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": "Confirmar exclus\u00E3o de despesa", className: "liquid-glass w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.5rem+env(safe-area-inset-bottom))]" },
+            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": "Confirmar exclus\u00E3o de despesa", className: "liquid-glass w-full md:max-w-md max-h-[85dvh] overflow-y-auto rounded-t-[28px] md:rounded-[28px] p-6 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.5rem+env(safe-area-inset-bottom))] animate-bottom-sheet" },
                 react_1.default.createElement("div", { className: "flex items-start gap-3" },
                     react_1.default.createElement("div", { className: "w-10 h-10 rounded-full bg-rose-500/20 flex items-center justify-center shrink-0" },
                         react_1.default.createElement(lucide_react_1.Trash2, { className: "w-5 h-5 text-rose-700" })),
@@ -7277,35 +7374,36 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
                             react_1.default.createElement("span", { className: "inline-flex items-center gap-1" },
                                 react_1.default.createElement("span", { className: "w-2 h-2 rounded-full bg-rose-500" }),
                                 "Atrasado"))),
-                    react_1.default.createElement("div", { className: "grid grid-cols-7 gap-1 text-center" },
-                        WEEKDAY_LABELS.map((wd) => (react_1.default.createElement("div", { key: wd, className: "text-[10px] font-extrabold uppercase tracking-wider text-slate-500 py-1" }, wd))),
-                        calendarCells.map((dayNum, idx) => {
-                            if (dayNum === null) {
-                                return react_1.default.createElement("div", { key: `empty-${idx}`, className: "h-10" });
-                            }
-                            const dayItems = itemsByDay.get(dayNum) || [];
-                            const hasItems = dayItems.length > 0;
-                            const allPaid = hasItems && dayItems.every((it) => it.isPaid);
-                            const hasOverdue = hasItems && dayItems.some((it) => it.isOverdue);
-                            const isSelected = selectedDay === dayNum;
-                            const cellIso = `${selectedMonthKey}-${String(dayNum).padStart(2, '0')}`;
-                            const isToday = cellIso === todayIso;
-                            return (react_1.default.createElement("button", { key: dayNum, type: "button", onClick: () => setSelectedDay((prev) => (prev === dayNum ? null : dayNum)), className: `btn-compact relative h-10 rounded-xl text-xs font-bold flex flex-col items-center justify-center transition cursor-pointer ${isSelected
-                                    ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-300'
-                                    : hasItems
-                                        ? 'bg-white/75 hover:bg-white text-slate-900 border border-white/80'
-                                        : 'bg-white/30 hover:bg-white/55 text-slate-600'} ${isToday && !isSelected ? 'ring-2 ring-indigo-400/70' : ''}`, title: hasItems
-                                    ? `${dayItems.length} pagamento(s) no dia ${String(dayNum).padStart(2, '0')}`
-                                    : `Dia ${String(dayNum).padStart(2, '0')}` },
-                                react_1.default.createElement("span", { className: "font-mono leading-none" }, dayNum),
-                                hasItems && (react_1.default.createElement("span", { className: `w-1.5 h-1.5 rounded-full mt-1 ${isSelected
-                                        ? 'bg-white'
-                                        : allPaid
-                                            ? 'bg-emerald-500'
-                                            : hasOverdue
-                                                ? 'bg-rose-500'
-                                                : 'bg-amber-500'}` }))));
-                        }))),
+                    react_1.default.createElement("div", { className: "overflow-x-auto" },
+                        react_1.default.createElement("div", { className: "grid grid-cols-7 gap-1 text-center min-w-[280px]" },
+                            WEEKDAY_LABELS.map((wd) => (react_1.default.createElement("div", { key: wd, className: "text-[10px] font-extrabold uppercase tracking-wider text-slate-500 py-1" }, wd))),
+                            calendarCells.map((dayNum, idx) => {
+                                if (dayNum === null) {
+                                    return react_1.default.createElement("div", { key: `empty-${idx}`, className: "h-10" });
+                                }
+                                const dayItems = itemsByDay.get(dayNum) || [];
+                                const hasItems = dayItems.length > 0;
+                                const allPaid = hasItems && dayItems.every((it) => it.isPaid);
+                                const hasOverdue = hasItems && dayItems.some((it) => it.isOverdue);
+                                const isSelected = selectedDay === dayNum;
+                                const cellIso = `${selectedMonthKey}-${String(dayNum).padStart(2, '0')}`;
+                                const isToday = cellIso === todayIso;
+                                return (react_1.default.createElement("button", { key: dayNum, type: "button", onClick: () => setSelectedDay((prev) => (prev === dayNum ? null : dayNum)), className: `btn-compact relative min-h-[44px] md:min-h-0 md:h-10 rounded-xl text-xs font-bold flex flex-col items-center justify-center transition cursor-pointer ${isSelected
+                                        ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-300'
+                                        : hasItems
+                                            ? 'bg-white/75 hover:bg-white text-slate-900 border border-white/80'
+                                            : 'bg-white/30 hover:bg-white/55 text-slate-600'} ${isToday && !isSelected ? 'ring-2 ring-indigo-400/70' : ''}`, title: hasItems
+                                        ? `${dayItems.length} pagamento(s) no dia ${String(dayNum).padStart(2, '0')}`
+                                        : `Dia ${String(dayNum).padStart(2, '0')}` },
+                                    react_1.default.createElement("span", { className: "font-mono leading-none" }, dayNum),
+                                    hasItems && (react_1.default.createElement("span", { className: `w-1.5 h-1.5 rounded-full mt-1 ${isSelected
+                                            ? 'bg-white'
+                                            : allPaid
+                                                ? 'bg-emerald-500'
+                                                : hasOverdue
+                                                    ? 'bg-rose-500'
+                                                    : 'bg-amber-500'}` }))));
+                            })))),
                 react_1.default.createElement("div", { className: "lg:col-span-7 rounded-2xl liquid-glass-subtle p-4 space-y-3" },
                     react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/60" },
                         react_1.default.createElement("div", { className: "flex items-center gap-2" },
@@ -7398,7 +7496,7 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Servi\u00E7o"),
                     react_1.default.createElement("input", { type: "text", required: true, value: provService, onChange: (e) => setProvService(e.target.value), placeholder: "Ex: Afia\u00E7\u00E3o, Frete, Manuten\u00E7\u00E3o Laser", className: inputClass })),
-                react_1.default.createElement("div", { className: "grid grid-cols-2 gap-3" },
+                react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Valor em R$"),
                         react_1.default.createElement("div", { className: "relative" },
@@ -7407,7 +7505,7 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Dia de Recebimento (1\u201331)"),
                         react_1.default.createElement("input", { type: "number", min: 1, max: 31, step: 1, required: true, value: provPaymentDay, onChange: (e) => handleProviderPaymentDayChange(e.target.value), className: `${inputClass} font-mono text-center font-bold` }))),
-                react_1.default.createElement("div", { className: "grid grid-cols-2 gap-3" },
+                react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Vencimento"),
                         react_1.default.createElement("input", { type: "date", required: true, value: provDueDate, onChange: (e) => handleProviderDueDateChange(e.target.value), className: `${inputClass} font-mono` })),
@@ -7416,13 +7514,13 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
                         react_1.default.createElement("select", { value: provModality, onChange: (e) => setProvModality(e.target.value), className: inputClass }, Object.keys(financeEngine_1.PAYMENT_MODALITY_META).map((mod) => (react_1.default.createElement("option", { key: mod, value: mod }, financeEngine_1.PAYMENT_MODALITY_META[mod].label)))))),
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Status do Pagamento"),
-                    react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" },
-                        react_1.default.createElement("button", { type: "button", onClick: () => setProvStatus('pendente'), className: `min-h-[42px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${provStatus !== 'pago'
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-2" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => setProvStatus('pendente'), className: `min-h-[44px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${provStatus !== 'pago'
                                 ? 'bg-amber-500/20 text-amber-900 border-amber-400/80 shadow-sm'
                                 : 'liquid-glass-pill text-slate-600'}` },
                             react_1.default.createElement(lucide_react_1.Clock, { className: "w-3.5 h-3.5" }),
                             react_1.default.createElement("span", null, "Pendente")),
-                        react_1.default.createElement("button", { type: "button", onClick: () => setProvStatus('pago'), className: `min-h-[42px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${provStatus === 'pago'
+                        react_1.default.createElement("button", { type: "button", onClick: () => setProvStatus('pago'), className: `min-h-[44px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${provStatus === 'pago'
                                 ? 'bg-emerald-500/20 text-emerald-900 border-emerald-400/80 shadow-sm'
                                 : 'liquid-glass-pill text-slate-600'}` },
                             react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-3.5 h-3.5" }),
@@ -7497,7 +7595,7 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Cargo"),
                     react_1.default.createElement("input", { type: "text", required: true, value: empRoleTitle, onChange: (e) => setEmpRoleTitle(e.target.value), placeholder: "Ex: Serrador, Dobrador, Emborrachador", className: inputClass })),
-                react_1.default.createElement("div", { className: "grid grid-cols-2 gap-3" },
+                react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Sal\u00E1rio em R$"),
                         react_1.default.createElement("div", { className: "relative" },
@@ -7506,7 +7604,7 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Data de Admiss\u00E3o"),
                         react_1.default.createElement("input", { type: "date", required: true, value: empAdmissionDate, onChange: (e) => setEmpAdmissionDate(e.target.value), className: `${inputClass} font-mono` }))),
-                react_1.default.createElement("div", { className: "grid grid-cols-2 gap-3" },
+                react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Dia de Recebimento (1\u201331)"),
                         react_1.default.createElement("input", { type: "number", min: 1, max: 31, step: 1, required: true, value: empPaymentDay, onChange: (e) => {
@@ -7523,13 +7621,13 @@ const CollaboratorsSubsection = ({ providers, payrollEmployees, despesas = [], o
                         "/",
                         selectedYear,
                         ")"),
-                    react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" },
-                        react_1.default.createElement("button", { type: "button", onClick: () => setEmpPaymentStatus('pendente'), className: `min-h-[42px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${empPaymentStatus === 'pendente'
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-2" },
+                        react_1.default.createElement("button", { type: "button", onClick: () => setEmpPaymentStatus('pendente'), className: `min-h-[44px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${empPaymentStatus === 'pendente'
                                 ? 'bg-amber-500/20 text-amber-900 border-amber-400/80 shadow-sm'
                                 : 'liquid-glass-pill text-slate-600'}` },
                             react_1.default.createElement(lucide_react_1.Clock, { className: "w-3.5 h-3.5" }),
                             react_1.default.createElement("span", null, "Pendente")),
-                        react_1.default.createElement("button", { type: "button", onClick: () => setEmpPaymentStatus('pago'), className: `min-h-[42px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${empPaymentStatus === 'pago'
+                        react_1.default.createElement("button", { type: "button", onClick: () => setEmpPaymentStatus('pago'), className: `min-h-[44px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${empPaymentStatus === 'pago'
                                 ? 'bg-emerald-500/20 text-emerald-900 border-emerald-400/80 shadow-sm'
                                 : 'liquid-glass-pill text-slate-600'}` },
                             react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-3.5 h-3.5" }),
@@ -7747,13 +7845,13 @@ const InvestmentsSubsection = ({ investments, onAddInvestment, onUpdateInvestmen
                     react_1.default.createElement("div", { className: "flex items-center gap-2" },
                         react_1.default.createElement(lucide_react_1.TrendingUp, { className: "w-4 h-4 text-indigo-600" }),
                         react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" }, editId ? `Editar Lançamento (${editId})` : 'Novo Lançamento de Investimento')),
-                    editId && (react_1.default.createElement("button", { type: "button", onClick: resetForm, className: "btn-compact w-8 h-8 rounded-full liquid-glass-pill text-slate-600 flex items-center justify-center cursor-pointer", title: "Cancelar edi\u00E7\u00E3o", "aria-label": "Cancelar edi\u00E7\u00E3o" },
+                    editId && (react_1.default.createElement("button", { type: "button", onClick: resetForm, className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full liquid-glass-pill text-slate-600 flex items-center justify-center cursor-pointer", title: "Cancelar edi\u00E7\u00E3o", "aria-label": "Cancelar edi\u00E7\u00E3o" },
                         react_1.default.createElement(lucide_react_1.X, { className: "w-4 h-4" })))),
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1.5" }, "Categoria *"),
-                    react_1.default.createElement("div", { className: "grid grid-cols-3 gap-2" }, INVESTMENT_CATEGORIES.map((cat) => {
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-2" }, INVESTMENT_CATEGORIES.map((cat) => {
                         const active = assetType === cat;
-                        return (react_1.default.createElement("button", { key: cat, type: "button", onClick: () => setAssetType(cat), className: `min-h-[42px] px-3 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer ${active
+                        return (react_1.default.createElement("button", { key: cat, type: "button", onClick: () => setAssetType(cat), className: `min-h-[44px] px-3 py-2 rounded-2xl text-xs font-bold border transition cursor-pointer ${active
                                 ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
                                 : 'liquid-glass-pill text-slate-700'}` }, financeEngine_1.INVESTMENT_TYPE_META[cat].label));
                     }))),
@@ -8257,7 +8355,7 @@ const MonthlyReportSubsection = ({ orders, despesas, serviceProviders, payrollEm
                     react_1.default.createElement("span", { className: "inline-flex items-center gap-1.5 text-rose-800" },
                         react_1.default.createElement("span", { className: "w-2.5 h-2.5 rounded-sm bg-rose-500" }),
                         "Sa\u00EDdas"))),
-            react_1.default.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" }, last6Months.map((item) => {
+            react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3" }, last6Months.map((item) => {
                 const isSelected = item.key === selectedMonthKey;
                 const inPct = Math.round((item.entradas / maxBarValue) * 100);
                 const outPct = Math.round((item.saidas / maxBarValue) * 100);
@@ -8265,15 +8363,15 @@ const MonthlyReportSubsection = ({ orders, despesas, serviceProviders, payrollEm
                 return (react_1.default.createElement("button", { key: item.key, type: "button", onClick: () => {
                         setSelectedYear(Number(yrStr));
                         setSelectedMonth(Number(moStr) - 1);
-                    }, className: `p-3.5 rounded-2xl text-left transition cursor-pointer flex flex-col justify-between gap-2.5 ${isSelected
+                    }, className: `p-3.5 rounded-2xl text-left transition cursor-pointer flex flex-col justify-between gap-2.5 min-w-0 ${isSelected
                         ? 'bg-white/75 ring-2 ring-indigo-500/80 shadow-md'
                         : 'liquid-glass-subtle hover:bg-white/55'}` },
-                    react_1.default.createElement("div", { className: "flex items-center justify-between" },
-                        react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900" }, item.label),
-                        react_1.default.createElement("span", { className: `text-[10px] font-mono font-bold ${item.saldo >= 0 ? 'text-emerald-700' : 'text-rose-700'}` },
+                    react_1.default.createElement("div", { className: "flex items-center justify-between gap-2 min-w-0" },
+                        react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900 shrink-0" }, item.label),
+                        react_1.default.createElement("span", { className: `text-[10px] font-mono font-bold truncate ${item.saldo >= 0 ? 'text-emerald-700' : 'text-rose-700'}` },
                             item.saldo >= 0 ? '+' : '',
                             (0, financeEngine_1.formatBRL)(item.saldo))),
-                    react_1.default.createElement("div", { className: "h-20 flex items-end gap-2 pt-2" },
+                    react_1.default.createElement("div", { className: "h-24 md:h-20 flex items-end gap-2 pt-2" },
                         react_1.default.createElement("div", { className: "flex-1 h-full bg-white/50 rounded-xl flex items-end p-0.5" },
                             react_1.default.createElement("div", { style: { height: `${Math.max(item.entradas > 0 ? 10 : 0, inPct)}%` }, className: "w-full rounded-lg bg-emerald-500 transition-all duration-300", title: `Entradas: ${(0, financeEngine_1.formatBRL)(item.entradas)}` })),
                         react_1.default.createElement("div", { className: "flex-1 h-full bg-white/50 rounded-xl flex items-end p-0.5" },
@@ -8627,16 +8725,17 @@ const FinanceAnalyticsSection = ({ orders, financials, despesas, canEditDespesas
                             react_1.default.createElement("h3", { className: "text-base font-extrabold text-slate-900 mt-0.5" }, "Gr\u00E1fico de Rosca")),
                         react_1.default.createElement(lucide_react_1.PieChart, { className: "w-5 h-5 text-indigo-600" })),
                     react_1.default.createElement("div", { className: "flex flex-col md:flex-row items-center justify-around gap-6 my-4" },
-                        react_1.default.createElement("div", { className: "relative w-44 h-44 flex items-center justify-center shrink-0" },
-                            react_1.default.createElement("svg", { className: "w-44 h-44 -rotate-90", viewBox: "0 0 180 180" },
-                                react_1.default.createElement("circle", { cx: "90", cy: "90", r: radius, fill: "transparent", stroke: "rgba(255,255,255,0.55)", strokeWidth: "20" }),
-                                donutSegments.map((seg) => (react_1.default.createElement("circle", { key: seg.modality, cx: "90", cy: "90", r: radius, fill: "transparent", stroke: seg.colorHex, strokeWidth: hoveredModality === seg.modality ? '24' : '20', strokeDasharray: seg.strokeDasharray, strokeDashoffset: seg.strokeDashoffset, strokeLinecap: "butt", className: "transition-all duration-300 cursor-pointer", onMouseEnter: () => setHoveredModality(seg.modality), onMouseLeave: () => setHoveredModality(null) })))),
-                            react_1.default.createElement("div", { className: "absolute inset-0 flex flex-col items-center justify-center text-center px-4" },
-                                react_1.default.createElement("span", { className: "text-[10px] font-bold uppercase tracking-wider text-slate-600" }, "Volume Total"),
-                                react_1.default.createElement("span", { className: "text-sm font-black text-slate-900 font-mono mt-0.5" }, (0, financeEngine_1.formatBRL)(financials.totalVolume)),
-                                react_1.default.createElement("span", { className: "text-[10px] text-indigo-700 font-bold mt-0.5" },
-                                    orders.length,
-                                    " OS"))),
+                        react_1.default.createElement("div", { className: "h-60 md:h-auto flex items-center justify-center w-full md:w-auto" },
+                            react_1.default.createElement("div", { className: "relative w-44 h-44 flex items-center justify-center shrink-0" },
+                                react_1.default.createElement("svg", { className: "w-44 h-44 -rotate-90", viewBox: "0 0 180 180" },
+                                    react_1.default.createElement("circle", { cx: "90", cy: "90", r: radius, fill: "transparent", stroke: "rgba(255,255,255,0.55)", strokeWidth: "20" }),
+                                    donutSegments.map((seg) => (react_1.default.createElement("circle", { key: seg.modality, cx: "90", cy: "90", r: radius, fill: "transparent", stroke: seg.colorHex, strokeWidth: hoveredModality === seg.modality ? '24' : '20', strokeDasharray: seg.strokeDasharray, strokeDashoffset: seg.strokeDashoffset, strokeLinecap: "butt", className: "transition-all duration-300 cursor-pointer", onMouseEnter: () => setHoveredModality(seg.modality), onMouseLeave: () => setHoveredModality(null) })))),
+                                react_1.default.createElement("div", { className: "absolute inset-0 flex flex-col items-center justify-center text-center px-4" },
+                                    react_1.default.createElement("span", { className: "text-[10px] font-bold uppercase tracking-wider text-slate-600" }, "Volume Total"),
+                                    react_1.default.createElement("span", { className: "text-sm font-black text-slate-900 font-mono mt-0.5" }, (0, financeEngine_1.formatBRL)(financials.totalVolume)),
+                                    react_1.default.createElement("span", { className: "text-[10px] text-indigo-700 font-bold mt-0.5" },
+                                        orders.length,
+                                        " OS")))),
                         react_1.default.createElement("div", { className: "space-y-2.5 w-full sm:w-auto" }, financials.byModality.map((item) => (react_1.default.createElement("div", { key: item.modality, onMouseEnter: () => setHoveredModality(item.modality), onMouseLeave: () => setHoveredModality(null), className: "flex items-center justify-between gap-4 text-xs cursor-pointer" },
                             react_1.default.createElement("div", { className: "flex items-center gap-2" },
                                 react_1.default.createElement("span", { className: "w-3 h-3 rounded-md shrink-0", style: { backgroundColor: item.colorHex } }),
@@ -8733,20 +8832,20 @@ const FinanceAnalyticsSection = ({ orders, financials, despesas, canEditDespesas
                                 react_1.default.createElement("span", null, "Reabrir"))) : (react_1.default.createElement(react_1.default.Fragment, null,
                                 react_1.default.createElement(lucide_react_1.Check, { className: "w-4 h-4" }),
                                 react_1.default.createElement("span", null, "Marcar como pago")))),
-                            react_1.default.createElement("button", { type: "button", disabled: Boolean(busyOrderAction), onClick: () => openFinanceEditModal(order), title: "Editar valor, status ou observa\u00E7\u00E3o financeira", "aria-label": "Editar valor, status ou observa\u00E7\u00E3o financeira", className: "btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0" },
+                            react_1.default.createElement("button", { type: "button", disabled: Boolean(busyOrderAction), onClick: () => openFinanceEditModal(order), title: "Editar valor, status ou observa\u00E7\u00E3o financeira", "aria-label": "Editar valor, status ou observa\u00E7\u00E3o financeira", className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-full bg-white/60 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0" },
                                 react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4" })),
-                            react_1.default.createElement("button", { type: "button", disabled: Boolean(busyOrderAction), onClick: () => void runOrderAction(`del:${order.id}`, () => onDeleteOrder(order.id)), "aria-label": "Excluir esta OS", className: "btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0" }, busyOrderAction === `del:${order.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))));
+                            react_1.default.createElement("button", { type: "button", disabled: Boolean(busyOrderAction), onClick: () => void runOrderAction(`del:${order.id}`, () => onDeleteOrder(order.id)), "aria-label": "Excluir esta OS", className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0" }, busyOrderAction === `del:${order.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))));
                 }))),
                 react_1.default.createElement("div", { className: "hidden md:block overflow-x-auto" },
                     react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
                         react_1.default.createElement("thead", null,
                             react_1.default.createElement("tr", { className: "text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30" },
-                                react_1.default.createElement("th", { className: "py-3.5 px-5 font-extrabold" }, "OS / Empresa"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Ferramenta"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Modalidade"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Vencimento / Status"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-4 text-right font-extrabold" }, "Valor"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-5 text-right font-extrabold" }, "A\u00E7\u00F5es"))),
+                                react_1.default.createElement("th", { className: "py-3.5 px-5 font-extrabold whitespace-nowrap" }, "OS / Empresa"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold whitespace-nowrap" }, "Ferramenta"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold whitespace-nowrap" }, "Modalidade"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold whitespace-nowrap" }, "Vencimento / Status"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-4 text-right font-extrabold whitespace-nowrap" }, "Valor"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-5 text-right font-extrabold whitespace-nowrap" }, "A\u00E7\u00F5es"))),
                         react_1.default.createElement("tbody", { className: "divide-y divide-white/45 text-xs" }, filteredOrders.length === 0 ? (react_1.default.createElement("tr", null,
                             react_1.default.createElement("td", { colSpan: 6, className: "py-12 text-center font-medium text-slate-600" }, "Nenhum lan\u00E7amento financeiro registrado ainda."))) : (filteredOrders.map((order) => {
                             const modMeta = financeEngine_1.PAYMENT_MODALITY_META[order.paymentModality];
@@ -8807,7 +8906,7 @@ const FinanceAnalyticsSection = ({ orders, financials, despesas, canEditDespesas
                                         react_1.default.createElement("button", { type: "button", disabled: Boolean(busyOrderAction), onClick: () => void runOrderAction(`del:${order.id}`, () => onDeleteOrder(order.id)), className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir esta OS", "aria-label": "Excluir esta OS" }, busyOrderAction === `del:${order.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" })))))));
                         })))))))),
         editingFinanceOrder && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-slate-900/35 backdrop-blur-md p-0 md:p-4" },
-            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": `Editar financeiro da ${editingFinanceOrder.id}`, className: "w-full md:max-w-lg max-h-[92dvh] rounded-t-[28px] md:rounded-[30px] liquid-glass bg-white/75 shadow-2xl flex flex-col overflow-hidden" },
+            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": `Editar financeiro da ${editingFinanceOrder.id}`, className: "w-full md:max-w-lg max-h-[85dvh] md:max-h-[92dvh] rounded-t-[28px] md:rounded-[30px] liquid-glass bg-white/75 shadow-2xl flex flex-col overflow-hidden animate-bottom-sheet" },
                 react_1.default.createElement("div", { className: "px-5 pt-5 pb-3 border-b border-white/60 flex items-center justify-between gap-2 shrink-0" },
                     react_1.default.createElement("div", { className: "flex items-center gap-2.5 min-w-0" },
                         react_1.default.createElement("div", { className: "w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-sky-400 p-[1.5px] shadow-md flex items-center justify-center shrink-0" },
@@ -8847,7 +8946,7 @@ const FinanceAnalyticsSection = ({ orders, financials, despesas, canEditDespesas
                                     react_1.default.createElement("option", { value: "sem_nota" }, "Entregue sem Nota")))),
                         react_1.default.createElement("div", null,
                             react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1.5" }, "Modalidade de Pagamento"),
-                            react_1.default.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-2" }, Object.keys(financeEngine_1.PAYMENT_MODALITY_META).map((mod) => {
+                            react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-2" }, Object.keys(financeEngine_1.PAYMENT_MODALITY_META).map((mod) => {
                                 const meta = financeEngine_1.PAYMENT_MODALITY_META[mod];
                                 const selected = finModality === mod;
                                 return (react_1.default.createElement("button", { type: "button", key: mod, onClick: () => setFinModality(mod), className: `min-h-[44px] py-2 px-3 rounded-2xl text-xs font-bold border text-left flex items-center justify-between transition cursor-pointer ${selected
@@ -9069,7 +9168,7 @@ const DeliveriesLogisticsSection = ({ orders, deliveries, prefillOrder, globalSe
                     react_1.default.createElement("span", { className: "text-xs font-extrabold text-emerald-700 flex items-center sm:justify-end gap-1 mt-0.5" },
                         react_1.default.createElement(lucide_react_1.Clock, { className: "w-3 h-3" }),
                         del.dispatchedAt)),
-                react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingId), onClick: () => void handleDelete(del.id), className: "btn-compact w-9 h-9 rounded-2xl bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir registro de entrega", "aria-label": "Excluir registro de entrega" }, isDeleting ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))));
+                react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingId), onClick: () => void handleDelete(del.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-2xl bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir registro de entrega", "aria-label": "Excluir registro de entrega" }, isDeleting ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" }))))));
     };
     const inputClass = 'liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-2xl text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition';
     return (react_1.default.createElement("div", { className: "space-y-5" },
@@ -9094,17 +9193,17 @@ const DeliveriesLogisticsSection = ({ orders, deliveries, prefillOrder, globalSe
                         o.toolDescription))))),
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1.5" }, "2. Modalidade e Respons\u00E1vel pela Retirada"),
-                    react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" }, Object.keys(financeEngine_1.DELIVERY_METHOD_META).map((m) => {
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-2" }, Object.keys(financeEngine_1.DELIVERY_METHOD_META).map((m) => {
                         const meta = financeEngine_1.DELIVERY_METHOD_META[m];
                         const active = method === m;
-                        return (react_1.default.createElement("button", { type: "button", key: m, onClick: () => setMethod(m), className: `py-2.5 px-3 rounded-2xl text-xs font-bold border text-left transition cursor-pointer ${active
+                        return (react_1.default.createElement("button", { type: "button", key: m, onClick: () => setMethod(m), className: `min-h-[44px] py-2.5 px-3 rounded-2xl text-xs font-bold border text-left transition cursor-pointer ${active
                                 ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
                                 : 'liquid-glass-pill text-slate-700'}` }, meta.label));
                     }))),
                 react_1.default.createElement("div", null,
                     react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1.5" }, "3. Nome do Motorista, Portador ou Placa"),
                     react_1.default.createElement("input", { type: "text", required: true, value: carrierName, onChange: (e) => setCarrierName(e.target.value), placeholder: "Ex: Motoboy Carlos, Placa FKR-4A89 ou Retirado por Marcos", className: inputClass })),
-                react_1.default.createElement("div", { className: "grid grid-cols-2 gap-3" },
+                react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1.5" }, "Data da Sa\u00EDda"),
                         react_1.default.createElement("input", { type: "date", required: true, value: dispatchedDate, onChange: (e) => setDispatchedDate(e.target.value), className: `${inputClass} font-mono` })),
@@ -9345,7 +9444,7 @@ const WarrantyReturnsSection = ({ orders, returns, globalSearchQuery, companies 
                         react_1.default.createElement("span", { className: "text-[10px] font-medium text-slate-600" },
                             "Atualizado: ",
                             ret.updatedAt)),
-                    react_1.default.createElement("button", { type: "button", disabled: Boolean(busyKey), onClick: () => void handleDelete(ret.id), className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir registro de retorno", "aria-label": "Excluir registro de retorno" }, busyKey === `del:${ret.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
+                    react_1.default.createElement("button", { type: "button", disabled: Boolean(busyKey), onClick: () => void handleDelete(ret.id), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir registro de retorno", "aria-label": "Excluir registro de retorno" }, busyKey === `del:${ret.id}` ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
             react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 text-xs" },
                 react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-white/55 border border-white/75" },
                     react_1.default.createElement("span", { className: "text-[10px] font-extrabold uppercase text-indigo-700 block mb-0.5" }, "Motivo do Retorno:"),
@@ -9729,7 +9828,7 @@ const StockSection = ({ userRole, items, movements, globalSearchQuery, onAddItem
                                         item.unit)))),
                         react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" },
                             react_1.default.createElement("div", { className: "flex items-center gap-1.5 bg-white/60 border border-white/80 rounded-2xl px-2.5 py-1.5" },
-                                react_1.default.createElement("button", { type: "button", disabled: isBusy || item.quantity <= 0, onClick: () => handleTriggerConsume(item, 1, 'Baixa rápida na lista'), className: "btn-compact w-7 h-7 rounded-full bg-white/85 hover:bg-rose-600 disabled:opacity-40 text-slate-700 hover:text-white flex items-center justify-center transition cursor-pointer", title: "Dar baixa de 1 unidade", "aria-label": "Dar baixa de 1 unidade" },
+                                react_1.default.createElement("button", { type: "button", disabled: isBusy || item.quantity <= 0, onClick: () => handleTriggerConsume(item, 1, 'Baixa rápida na lista'), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-full bg-white/85 hover:bg-rose-600 disabled:opacity-40 text-slate-700 hover:text-white flex items-center justify-center transition cursor-pointer", title: "Dar baixa de 1 unidade", "aria-label": "Dar baixa de 1 unidade" },
                                     react_1.default.createElement(lucide_react_1.Minus, { className: "w-3.5 h-3.5" })),
                                 react_1.default.createElement("div", { className: "px-2 text-center min-w-[68px]" },
                                     react_1.default.createElement("span", { className: `text-sm font-black font-mono block leading-none ${isLow ? 'text-amber-800' : 'text-slate-900'}` },
@@ -9739,18 +9838,18 @@ const StockSection = ({ userRole, items, movements, globalSearchQuery, onAddItem
                                     react_1.default.createElement("span", { className: "text-[10px] font-semibold text-slate-600" },
                                         "M\u00EDn: ",
                                         (0, financeEngine_1.formatStockInt)(item.minStock))),
-                                react_1.default.createElement("button", { type: "button", disabled: isBusy, onClick: () => handleTriggerReplenish(item, 1), className: "btn-compact w-7 h-7 rounded-full bg-white/85 hover:bg-emerald-600 disabled:opacity-40 text-slate-700 hover:text-white flex items-center justify-center transition cursor-pointer", title: "Adicionar 1 unidade", "aria-label": "Adicionar 1 unidade" },
+                                react_1.default.createElement("button", { type: "button", disabled: isBusy, onClick: () => handleTriggerReplenish(item, 1), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-full bg-white/85 hover:bg-emerald-600 disabled:opacity-40 text-slate-700 hover:text-white flex items-center justify-center transition cursor-pointer", title: "Adicionar 1 unidade", "aria-label": "Adicionar 1 unidade" },
                                     react_1.default.createElement(lucide_react_1.Plus, { className: "w-3.5 h-3.5" }))),
                             react_1.default.createElement("div", { className: "text-right font-mono px-2" },
                                 react_1.default.createElement("span", { className: "text-[10px] font-bold uppercase text-slate-600 block" }, "Subtotal"),
                                 react_1.default.createElement("span", { className: "text-xs font-extrabold text-slate-900" }, (0, financeEngine_1.formatBRL)(totalValue))),
-                            react_1.default.createElement("button", { type: "button", onClick: () => handleStartEdit(item), className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar item", "aria-label": "Editar item" },
+                            react_1.default.createElement("button", { type: "button", onClick: () => handleStartEdit(item), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar item", "aria-label": "Editar item" },
                                 react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3.5 h-3.5" })),
                             react_1.default.createElement("button", { type: "button", onClick: () => {
                                     if (editingId === item.id)
                                         resetForm(category);
                                     onDeleteItem(item.id);
-                                }, className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir item", "aria-label": "Excluir item" },
+                                }, className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir item", "aria-label": "Excluir item" },
                                 react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))));
             })))));
     };
@@ -9924,13 +10023,13 @@ const StockSection = ({ userRole, items, movements, globalSearchQuery, onAddItem
                                     ? `Editar Item (${editingId})`
                                     : 'Cadastrar Item no Estoque'),
                                 react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600" }, "Madeiras e L\u00E2minas com controle de m\u00EDnimo"))),
-                        editingId && (react_1.default.createElement("button", { type: "button", onClick: () => resetForm(category), className: "btn-compact w-8 h-8 rounded-full liquid-glass-pill text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer", title: "Cancelar edi\u00E7\u00E3o", "aria-label": "Cancelar edi\u00E7\u00E3o" },
+                        editingId && (react_1.default.createElement("button", { type: "button", onClick: () => resetForm(category), className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full liquid-glass-pill text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer", title: "Cancelar edi\u00E7\u00E3o", "aria-label": "Cancelar edi\u00E7\u00E3o" },
                             react_1.default.createElement(lucide_react_1.X, { className: "w-4 h-4" })))),
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1.5" }, "1. Categoria *"),
-                        react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" }, ['madeiras', 'laminas'].map((cat) => {
+                        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-2" }, ['madeiras', 'laminas'].map((cat) => {
                             const active = category === cat;
-                            return (react_1.default.createElement("button", { type: "button", key: cat, onClick: () => handleSelectFormCategory(cat), className: `py-2.5 px-3 rounded-2xl text-xs font-bold border transition cursor-pointer ${active
+                            return (react_1.default.createElement("button", { type: "button", key: cat, onClick: () => handleSelectFormCategory(cat), className: `min-h-[44px] py-2.5 px-3 rounded-2xl text-xs font-bold border transition cursor-pointer ${active
                                     ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
                                     : 'liquid-glass-pill text-slate-700'}` }, CATEGORY_META[cat].label));
                         }))),
@@ -9939,7 +10038,7 @@ const StockSection = ({ userRole, items, movements, globalSearchQuery, onAddItem
                         react_1.default.createElement("input", { type: "text", required: true, value: name, onChange: (e) => setName(e.target.value), placeholder: category === 'madeiras'
                                 ? 'Ex: Chapa de Madeira Naval 18mm'
                                 : 'Ex: Caixa de Lâmina Corte 2pt 23.8mm', className: inputClass })),
-                    react_1.default.createElement("div", { className: "grid grid-cols-3 gap-2.5" },
+                    react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-2.5" },
                         react_1.default.createElement("div", null,
                             react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1.5" }, "Quantidade *"),
                             react_1.default.createElement("input", { type: "number", step: "1", min: "0", inputMode: "numeric", required: true, value: quantity, onKeyDown: handleBlockDecimalKeys, onChange: (e) => setQuantity((0, financeEngine_1.sanitizeStockIntInput)(e.target.value)), placeholder: "Ex: 12", className: `${inputClass} font-mono font-bold` })),
@@ -11134,7 +11233,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                     return (react_1.default.createElement("div", { key: note.id, className: `p-4 space-y-2.5 text-xs min-w-0 ${isPairSelected ? 'bg-indigo-500/5' : ''}` },
                         react_1.default.createElement("div", { className: "flex items-start justify-between gap-2 min-w-0" },
                             react_1.default.createElement("div", { className: "min-w-0 flex items-start gap-2.5" },
-                                react_1.default.createElement("button", { type: "button", onClick: () => toggleSelectForDualPrint(note.id), "aria-pressed": isPairSelected, "aria-label": "Selecionar para folha A4 dupla", title: "Selecionar para combinar 2 notas na folha A4 Paisagem", className: `btn-compact mt-0.5 min-w-[26px] h-[26px] px-1.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-pointer shrink-0 ${isPairSelected
+                                react_1.default.createElement("button", { type: "button", onClick: () => toggleSelectForDualPrint(note.id), "aria-pressed": isPairSelected, "aria-label": "Selecionar para folha A4 dupla", title: "Selecionar para combinar 2 notas na folha A4 Paisagem", className: `btn-compact mt-0.5 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-[26px] md:h-[26px] px-2 md:px-1.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-pointer shrink-0 ${isPairSelected
                                         ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
                                         : 'bg-white/75 text-slate-500 border-white/90 hover:border-indigo-400'}` }, isPairSelected ? (pairIdx === 0 ? 'Esq.' : 'Dir.') : react_1.default.createElement(lucide_react_1.Check, { className: "w-3 h-3 opacity-35" })),
                                 react_1.default.createElement("div", { className: "min-w-0" },
@@ -11145,7 +11244,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                                         note.osId && (react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60" }, note.osId))),
                                     react_1.default.createElement("span", { className: "font-bold text-slate-900 break-words block mt-0.5" }, note.clienteNome))),
                             react_1.default.createElement("span", { className: "font-mono font-black text-base text-slate-900 shrink-0" }, (0, financeEngine_1.formatBRL)(note.total))),
-                        react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" },
+                        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-2" },
                             react_1.default.createElement("div", null,
                                 react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Entrada / Sa\u00EDda"),
                                 react_1.default.createElement("span", { className: "font-mono text-slate-800" },
@@ -11156,7 +11255,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                             react_1.default.createElement("div", null,
                                 react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Status"),
                                 react_1.default.createElement("span", { className: `inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${stMeta.badgeClass}` }, stMeta.label)),
-                            note.cnpj && (react_1.default.createElement("div", { className: "col-span-2" },
+                            note.cnpj && (react_1.default.createElement("div", { className: "md:col-span-2" },
                                 react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "CNPJ/CPF"),
                                 react_1.default.createElement("span", { className: "font-mono text-slate-700" }, note.cnpj)))),
                         react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 pt-1" },
@@ -11189,13 +11288,13 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                     react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
                         react_1.default.createElement("thead", null,
                             react_1.default.createElement("tr", { className: "text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30" },
-                                react_1.default.createElement("th", { className: "py-3.5 pl-4 pr-2 font-extrabold w-16 text-center" }, "A4 Dupla"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-5 font-extrabold" }, "Pedido"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Cliente"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Entrada / Sa\u00EDda"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-4 text-right font-extrabold" }, "Total"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Status"),
-                                react_1.default.createElement("th", { className: "py-3.5 px-5 text-right font-extrabold" }, "A\u00E7\u00F5es"))),
+                                react_1.default.createElement("th", { className: "py-3.5 pl-4 pr-2 font-extrabold w-16 text-center whitespace-nowrap" }, "A4 Dupla"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-5 font-extrabold whitespace-nowrap" }, "Pedido"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold whitespace-nowrap" }, "Cliente"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold whitespace-nowrap" }, "Entrada / Sa\u00EDda"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-4 text-right font-extrabold whitespace-nowrap" }, "Total"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold whitespace-nowrap" }, "Status"),
+                                react_1.default.createElement("th", { className: "py-3.5 px-5 text-right font-extrabold whitespace-nowrap" }, "A\u00E7\u00F5es"))),
                         react_1.default.createElement("tbody", { className: "divide-y divide-white/45 text-xs" }, filteredNotas.length === 0 ? (react_1.default.createElement("tr", null,
                             react_1.default.createElement("td", { colSpan: 7, className: "py-12 px-6 text-center space-y-3" },
                                 react_1.default.createElement("p", { className: "font-medium text-slate-600" },
@@ -11733,7 +11832,7 @@ const TeamManagementSection = ({ session, employees, onAddEmployee, onToggleEmpl
                                                     setBusyId(null);
                                                 }
                                             }, className: "min-h-[36px] text-xs font-bold text-rose-800 hover:text-rose-950 px-2 cursor-pointer" }, "Confirmar"),
-                                        react_1.default.createElement("button", { type: "button", onClick: () => setConfirmDeleteId(null), "aria-label": "Cancelar exclus\u00E3o", className: "min-h-[36px] min-w-[36px] text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer" }, "\u2715"))) : (react_1.default.createElement("button", { type: "button", onClick: () => setConfirmDeleteId(emp.id || null), "aria-label": "Excluir funcion\u00E1rio", className: "btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir funcion\u00E1rio" },
+                                        react_1.default.createElement("button", { type: "button", onClick: () => setConfirmDeleteId(null), "aria-label": "Cancelar exclus\u00E3o", className: "min-h-[36px] min-w-[36px] text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer" }, "\u2715"))) : (react_1.default.createElement("button", { type: "button", onClick: () => setConfirmDeleteId(emp.id || null), "aria-label": "Excluir funcion\u00E1rio", className: "btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-full bg-white/60 hover:bg-rose-500/20 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir funcion\u00E1rio" },
                                         react_1.default.createElement(lucide_react_1.Trash2, { className: "w-4 h-4" })))))));
                     }))),
                 react_1.default.createElement("div", { className: "mt-6 pt-4 border-t border-white/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-600" },
@@ -12832,10 +12931,10 @@ const SettingsBackupsSection = ({ session, db, isSuperAdmin, empresaId, companyN
                             react_1.default.createElement("span", { className: "text-[11px] font-extrabold uppercase tracking-wider text-[#4F39F6] block" }, "Portabilidade & Relat\u00F3rios"),
                             react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 truncate" }, "A\u00E7\u00F5es Manuais (Exporta\u00E7\u00E3o de Dados)"))),
                     react_1.default.createElement("div", { role: "group", "aria-label": "Formato de exporta\u00E7\u00E3o", className: "liquid-glass-pill p-1 rounded-full inline-flex items-center gap-1 shrink-0" },
-                        react_1.default.createElement("button", { type: "button", onClick: () => setExportFormat('csv'), className: `btn-compact px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${exportFormat === 'csv'
+                        react_1.default.createElement("button", { type: "button", onClick: () => setExportFormat('csv'), className: `btn-compact min-h-[44px] md:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${exportFormat === 'csv'
                                 ? 'bg-[#4F39F6] text-white shadow-sm'
                                 : 'text-slate-700 hover:text-slate-950'}` }, ".CSV"),
-                        react_1.default.createElement("button", { type: "button", onClick: () => setExportFormat('xlsx'), className: `btn-compact px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${exportFormat === 'xlsx'
+                        react_1.default.createElement("button", { type: "button", onClick: () => setExportFormat('xlsx'), className: `btn-compact min-h-[44px] md:min-h-0 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer ${exportFormat === 'xlsx'
                                 ? 'bg-[#4F39F6] text-white shadow-sm'
                                 : 'text-slate-700 hover:text-slate-950'}` }, ".XLSX"))),
                 react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600" }, "Exporte planilhas prontas para Excel/Sheets ou gere um backup completo local em JSON com verifica\u00E7\u00E3o SHA-256."),
@@ -12972,7 +13071,7 @@ const SettingsBackupsSection = ({ session, db, isSuperAdmin, empresaId, companyN
                                 react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
                                     react_1.default.createElement("span", { className: `px-2.5 py-1 rounded-full text-[11px] font-bold border ${tMeta.badgeClass}` }, tMeta.label),
                                     react_1.default.createElement("span", { className: "font-mono font-bold text-slate-700" }, formatBytes(b.tamanho_bytes))),
-                                react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" },
+                                react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-2" },
                                     react_1.default.createElement("div", null,
                                         react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "Data"),
                                         react_1.default.createElement("span", { className: "font-bold text-slate-900" }, (0, financeEngine_1.formatDateTimeGoiasBR)(b.created_at))),
@@ -12981,7 +13080,7 @@ const SettingsBackupsSection = ({ session, db, isSuperAdmin, empresaId, companyN
                                         react_1.default.createElement("span", { className: "font-bold text-slate-900" },
                                             totalRegs,
                                             " itens")),
-                                    react_1.default.createElement("div", { className: "col-span-2" },
+                                    react_1.default.createElement("div", { className: "md:col-span-2" },
                                         react_1.default.createElement("span", { className: "text-slate-500 font-semibold block" }, "SHA-256"),
                                         react_1.default.createElement("span", { className: "font-mono text-[11px] text-emerald-800 font-bold break-all" },
                                             b.sha256.slice(0, 24),
@@ -13001,11 +13100,11 @@ const SettingsBackupsSection = ({ session, db, isSuperAdmin, empresaId, companyN
                             react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
                                 react_1.default.createElement("thead", null,
                                     react_1.default.createElement("tr", { className: "text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30" },
-                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Data (Goi\u00E1s)"),
-                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Tipo"),
-                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Tamanho"),
-                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold" }, "Integridade SHA-256"),
-                                        react_1.default.createElement("th", { className: "py-3 px-4 text-right font-extrabold" }, "A\u00E7\u00F5es"))),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold whitespace-nowrap" }, "Data (Goi\u00E1s)"),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold whitespace-nowrap" }, "Tipo"),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold whitespace-nowrap" }, "Tamanho"),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 font-extrabold whitespace-nowrap" }, "Integridade SHA-256"),
+                                        react_1.default.createElement("th", { className: "py-3 px-4 text-right font-extrabold whitespace-nowrap" }, "A\u00E7\u00F5es"))),
                                 react_1.default.createElement("tbody", { className: "divide-y divide-white/45 text-xs" }, backups.map((b) => {
                                     const tMeta = BACKUP_TYPE_META[b.tipo] || BACKUP_TYPE_META.manual;
                                     const totalRegs = Object.values(b.resumo_tabelas || {}).reduce((acc, n) => acc + (Number(n) || 0), 0);
@@ -13049,7 +13148,7 @@ const SettingsBackupsSection = ({ session, db, isSuperAdmin, empresaId, companyN
                             react_1.default.createElement("span", { className: "font-semibold text-slate-900 break-words" }, log.mensagem)),
                         react_1.default.createElement("span", { className: "text-[11px] font-mono text-slate-600 shrink-0" }, (0, financeEngine_1.formatDateTimeGoiasBR)(log.created_at)))))))))))),
         isSuperAdmin && previewOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4" },
-            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": "Visualizar e Restaurar Backup", className: "liquid-glass w-full md:max-w-2xl max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80" },
+            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": "Visualizar e Restaurar Backup", className: "liquid-glass w-full md:max-w-2xl max-h-[85dvh] md:max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80 animate-bottom-sheet" },
                 react_1.default.createElement("div", { className: "px-5 py-4 border-b border-white/60 flex items-center justify-between gap-2 shrink-0" },
                     react_1.default.createElement("div", { className: "min-w-0" },
                         react_1.default.createElement("h4", { className: "text-base sm:text-lg font-extrabold text-slate-900" }, "Visualizar Antes de Restaurar"),
@@ -13104,7 +13203,7 @@ const SettingsBackupsSection = ({ session, db, isSuperAdmin, empresaId, companyN
                         restoring && react_1.default.createElement(lucide_react_1.Loader2, { className: "w-4 h-4 animate-spin" }),
                         react_1.default.createElement("span", null, "Confirmar Restaura\u00E7\u00E3o"))))))),
         isSuperAdmin && importOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] bg-slate-900/45 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4" },
-            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": "Importar Backup JSON", className: "liquid-glass w-full md:max-w-lg rounded-t-[28px] md:rounded-[28px] p-5 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.25rem+env(safe-area-inset-bottom))]" },
+            react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": "Importar Backup JSON", className: "liquid-glass w-full md:max-w-lg max-h-[85dvh] md:max-h-[92dvh] overflow-y-auto rounded-t-[28px] md:rounded-[28px] p-5 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.25rem+env(safe-area-inset-bottom))] animate-bottom-sheet" },
                 react_1.default.createElement("div", { className: "flex items-center justify-between gap-2" },
                     react_1.default.createElement("h4", { className: "text-base font-extrabold text-slate-900" }, "Importar Backup JSON"),
                     react_1.default.createElement("button", { type: "button", onClick: () => setImportOpen(false), className: "min-h-[44px] min-w-[44px] rounded-full liquid-glass-pill inline-flex items-center justify-center cursor-pointer" },
@@ -13299,7 +13398,7 @@ const FastEntryModal = ({ isOpen, onClose, companies, existingOrders = [], nextO
         ? `Editar Faca ${editingOrder.id}`
         : 'Nova Ordem de Serviço';
     return (react_1.default.createElement("div", { className: "fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-slate-900/35 backdrop-blur-md p-0 md:p-4" },
-        react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": modalTitle, className: "w-full md:max-w-lg max-h-[92dvh] rounded-t-[28px] md:rounded-[30px] liquid-glass bg-white/70 shadow-2xl flex flex-col overflow-hidden" },
+        react_1.default.createElement("div", { role: "dialog", "aria-modal": "true", "aria-label": modalTitle, className: "w-full md:max-w-lg max-h-[85dvh] md:max-h-[92dvh] rounded-t-[28px] md:rounded-[30px] liquid-glass bg-white/70 shadow-2xl flex flex-col overflow-hidden animate-bottom-sheet" },
             react_1.default.createElement("div", { className: "px-5 pt-5 pb-3 border-b border-white/60 flex items-center justify-between gap-2 shrink-0" },
                 react_1.default.createElement("div", { className: "flex items-center gap-2.5 min-w-0" },
                     react_1.default.createElement("div", { className: "w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-sky-400 p-[1.5px] shadow-md flex items-center justify-center shrink-0" },
@@ -13347,7 +13446,7 @@ const FastEntryModal = ({ isOpen, onClose, companies, existingOrders = [], nextO
                                 st.label)))))),
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1.5" }, "5. Condi\u00E7\u00E3o de Pagamento"),
-                        react_1.default.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-2" }, Object.keys(financeEngine_1.PAYMENT_MODALITY_META).map((mod) => {
+                        react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-3 gap-2" }, Object.keys(financeEngine_1.PAYMENT_MODALITY_META).map((mod) => {
                             const meta = financeEngine_1.PAYMENT_MODALITY_META[mod];
                             const selected = paymentModality === mod;
                             return (react_1.default.createElement("button", { type: "button", key: mod, onClick: () => setPaymentModality(mod), className: `min-h-[44px] py-2 px-3 rounded-2xl text-xs font-bold border text-left flex items-center justify-between transition cursor-pointer ${selected
@@ -15399,13 +15498,14 @@ const App = () => {
         ? 'esteira'
         : activeSection;
     return (react_1.default.createElement(react_1.default.Fragment, null,
-        react_1.default.createElement("div", { className: "no-print min-h-[100dvh] text-slate-900 pb-24 relative selection:bg-indigo-500 selection:text-white" },
-            react_1.default.createElement("div", { className: "blob blob-1" }),
-            react_1.default.createElement("div", { className: "blob blob-2" }),
-            react_1.default.createElement("div", { className: "blob blob-3" }),
-            react_1.default.createElement("div", { className: "blob blob-4" }),
-            react_1.default.createElement("div", { className: "blob blob-5" }),
-            react_1.default.createElement("div", { className: "max-w-[1720px] mx-auto flex gap-5 relative p-3 sm:p-5 lg:p-7 min-w-0" },
+        react_1.default.createElement("div", { className: "no-print min-h-[100dvh] w-full max-w-full overflow-x-clip text-slate-900 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-24 relative selection:bg-indigo-500 selection:text-white" },
+            react_1.default.createElement("div", { className: "fixed inset-0 overflow-hidden pointer-events-none z-0", "aria-hidden": "true" },
+                react_1.default.createElement("div", { className: "blob blob-1" }),
+                react_1.default.createElement("div", { className: "blob blob-2" }),
+                react_1.default.createElement("div", { className: "blob blob-3" }),
+                react_1.default.createElement("div", { className: "blob blob-4" }),
+                react_1.default.createElement("div", { className: "blob blob-5" })),
+            react_1.default.createElement("div", { className: "max-w-[1720px] mx-auto flex gap-5 relative px-4 py-3 md:p-5 lg:p-7 min-w-0" },
                 react_1.default.createElement(HeaderBar_1.LiquidSidebar, { activeSection: effectiveSection, onSelectSection: handleSelectSection, tenantName: session.companyName, userRole: session.role, isSuperAdmin: Boolean(session.isSuperAdmin), userName: session.ownerName, onLogout: handleLogout, counts: counts }),
                 react_1.default.createElement("div", { className: "flex-1 flex flex-col gap-5 min-w-0" },
                     react_1.default.createElement(HeaderBar_1.HeaderBar, { activeSection: effectiveSection, onSelectSection: handleSelectSection, searchQuery: searchQuery, onSearchChange: setSearchQuery, onOpenNewOrder: () => {
@@ -15501,19 +15601,12 @@ const App = () => {
                             }, onRestored: async () => {
                                 await hydrateFromSupabase(session);
                             } }))))),
-            toast && (react_1.default.createElement("div", { role: "status", className: `fixed bottom-20 right-4 sm:right-6 z-[75] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl liquid-glass ring-2 ${toast.variant === 'err'
+            toast && (react_1.default.createElement("div", { role: "status", className: `fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-20 right-4 sm:right-6 z-[75] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl liquid-glass ring-2 ${toast.variant === 'err'
                     ? 'ring-rose-500/70 text-rose-900'
                     : 'ring-indigo-400/50 text-slate-900'} text-xs font-bold shadow-2xl flex items-center gap-2.5` },
                 toast.variant === 'err' ? (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-600 shrink-0" })) : (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-600 shrink-0" })),
                 react_1.default.createElement("span", { className: "break-words" }, toast.message),
                 toast.actionLabel && toast.onAction && (react_1.default.createElement("button", { type: "button", onClick: toast.onAction, className: "btn-compact ml-1 px-3 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-extrabold shadow-sm transition cursor-pointer shrink-0" }, toast.actionLabel)))),
-            session.role === 'admin' &&
-                (effectiveSection === 'bento_home' ||
-                    effectiveSection === 'esteira') && (react_1.default.createElement("button", { type: "button", onClick: () => {
-                    setEditingOrder(null);
-                    setIsNewModalOpen(true);
-                }, className: "md:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-20 min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-full font-bold text-sm bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 active:scale-95 text-white border border-white/40 shadow-2xl shadow-indigo-600/40 transition-all cursor-pointer" },
-                react_1.default.createElement("span", null, "Nova OS"))),
             session.role === 'admin' && (react_1.default.createElement(FastEntryModal_1.FastEntryModal, { isOpen: isNewModalOpen, onClose: () => {
                     setIsNewModalOpen(false);
                     setEditingOrder(null);

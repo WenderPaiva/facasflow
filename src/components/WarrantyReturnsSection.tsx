@@ -238,7 +238,7 @@ export const WarrantyReturnsSection: React.FC<WarrantyReturnsSectionProps> = ({
               type="button"
               disabled={Boolean(busyKey)}
               onClick={() => void handleDelete(ret.id)}
-              className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+              className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-8 md:h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
               title="Excluir registro de retorno"
               aria-label="Excluir registro de retorno"
             >

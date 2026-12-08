@@ -1827,7 +1827,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                             aria-pressed={isPairSelected}
                             aria-label="Selecionar para folha A4 dupla"
                             title="Selecionar para combinar 2 notas na folha A4 Paisagem"
-                            className={`btn-compact mt-0.5 min-w-[26px] h-[26px] px-1.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-pointer shrink-0 ${
+                            className={`btn-compact mt-0.5 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-[26px] md:h-[26px] px-2 md:px-1.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-pointer shrink-0 ${
                               isPairSelected
                                 ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
                                 : 'bg-white/75 text-slate-500 border-white/90 hover:border-indigo-400'
@@ -1856,7 +1856,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                         <div>
                           <span className="text-slate-500 font-semibold block">
                             Entrada / Saída
@@ -1879,7 +1879,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                           </span>
                         </div>
                         {note.cnpj && (
-                          <div className="col-span-2">
+                          <div className="md:col-span-2">
                             <span className="text-slate-500 font-semibold block">
                               CNPJ/CPF
                             </span>
@@ -1954,19 +1954,19 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30">
-                    <th className="py-3.5 pl-4 pr-2 font-extrabold w-16 text-center">
+                    <th className="py-3.5 pl-4 pr-2 font-extrabold w-16 text-center whitespace-nowrap">
                       A4 Dupla
                     </th>
-                    <th className="py-3.5 px-5 font-extrabold">Pedido</th>
-                    <th className="py-3.5 px-4 font-extrabold">Cliente</th>
-                    <th className="py-3.5 px-4 font-extrabold">
+                    <th className="py-3.5 px-5 font-extrabold whitespace-nowrap">Pedido</th>
+                    <th className="py-3.5 px-4 font-extrabold whitespace-nowrap">Cliente</th>
+                    <th className="py-3.5 px-4 font-extrabold whitespace-nowrap">
                       Entrada / Saída
                     </th>
-                    <th className="py-3.5 px-4 text-right font-extrabold">
+                    <th className="py-3.5 px-4 text-right font-extrabold whitespace-nowrap">
                       Total
                     </th>
-                    <th className="py-3.5 px-4 font-extrabold">Status</th>
-                    <th className="py-3.5 px-5 text-right font-extrabold">
+                    <th className="py-3.5 px-4 font-extrabold whitespace-nowrap">Status</th>
+                    <th className="py-3.5 px-5 text-right font-extrabold whitespace-nowrap">
                       Ações
                     </th>
                   </tr>

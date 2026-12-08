@@ -7,8 +7,10 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  MoreHorizontal,
   Package,
   PieChart,
+  Plus,
   Search,
   Settings,
   Truck,
@@ -379,6 +381,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   counts,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -391,14 +394,149 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  const currentSectionMeta =
+    NAV_SECTIONS.find((s) => s.id === activeSection) || NAV_SECTIONS[0];
+  const showNewOrderCta =
+    userRole === 'admin' &&
+    (activeSection === 'bento_home' || activeSection === 'esteira');
+
+  const mobileMoreSections: ActiveSection[] = [
+    'entregas',
+    'retornos',
+    'estoque',
+    'notas',
+    'equipe',
+    'configuracoes',
+  ];
+  const isMobileMoreActive = mobileMoreSections.includes(activeSection);
+
+  const mobileNavItems: {
+    id: ActiveSection;
+    label: string;
+    icon: React.FC<{ className?: string }>;
+    badge?: number;
+    alert?: boolean;
+  }[] =
+    userRole === 'operador'
+      ? [
+          {
+            id: 'esteira',
+            label: 'Esteira',
+            icon: Kanban,
+            badge: counts.inProduction > 0 ? counts.inProduction : undefined,
+          },
+          { id: 'entregas', label: 'Entregas', icon: Truck },
+          {
+            id: 'retornos',
+            label: 'Retornos',
+            icon: Wrench,
+            badge: counts.openReturns > 0 ? counts.openReturns : undefined,
+            alert: counts.openReturns > 0,
+          },
+          { id: 'estoque', label: 'Estoque', icon: Package },
+          { id: 'notas', label: 'Notas', icon: FileText },
+        ]
+      : [
+          { id: 'bento_home', label: 'Início', icon: LayoutGrid },
+          {
+            id: 'esteira',
+            label: 'Esteira',
+            icon: Kanban,
+            badge: counts.inProduction > 0 ? counts.inProduction : undefined,
+          },
+          { id: 'empresas', label: 'Empresas', icon: Building2 },
+          {
+            id: 'financeiro',
+            label: 'Finanças',
+            icon: PieChart,
+            badge: counts.overdue > 0 ? counts.overdue : undefined,
+            alert: counts.overdue > 0,
+          },
+        ];
+
   return (
     <>
       <header
-        className="sticky lg:static top-0 z-20 flex flex-col gap-2.5 pt-[env(safe-area-inset-top)] pb-2 lg:pb-0 lg:pt-0 bg-gradient-to-b from-white/55 to-transparent lg:bg-none backdrop-blur-md lg:backdrop-blur-none -mx-3 px-3 sm:-mx-5 sm:px-5 lg:mx-0 lg:px-0 min-w-0"
+        className="sticky lg:static top-0 z-30 md:z-20 flex flex-col gap-0 md:gap-2.5 pt-[env(safe-area-inset-top)] lg:pt-0 pb-0 md:pb-2 lg:pb-0 -mx-4 px-4 md:-mx-5 md:px-5 lg:mx-0 lg:px-0 bg-white/75 md:bg-gradient-to-b md:from-white/55 md:to-transparent lg:bg-none backdrop-blur-xl md:backdrop-blur-md lg:backdrop-blur-none border-b border-white/75 md:border-b-0 shadow-xs md:shadow-none min-w-0"
         data-purpose="top-navigation-bar"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0">
-          {/* Mobile/Tablet Hamburger + Brand + Search */}
+        {/* Mobile Compact Header (< 768px) */}
+        <div className="md:hidden flex flex-col min-w-0">
+          <div className="h-14 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Abrir menu de navegação"
+                className="min-h-[44px] min-w-[44px] rounded-full liquid-glass-pill flex items-center justify-center text-slate-800 hover:text-indigo-700 cursor-pointer shrink-0"
+              >
+                <Menu className="w-5 h-5 stroke-[2.2]" />
+              </button>
+
+              <h1 className="text-base font-extrabold text-slate-900 truncate min-w-0">
+                {currentSectionMeta.shortLabel}
+              </h1>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen((v) => !v)}
+                aria-label={mobileSearchOpen ? 'Fechar busca' : 'Buscar'}
+                aria-expanded={mobileSearchOpen || Boolean(searchQuery)}
+                className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${
+                  mobileSearchOpen || Boolean(searchQuery)
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'liquid-glass-pill text-slate-700 hover:text-indigo-700'
+                }`}
+              >
+                <Search className="w-4 h-4 stroke-[2.2]" />
+              </button>
+
+              {showNewOrderCta && (
+                <button
+                  type="button"
+                  onClick={onOpenNewOrder}
+                  className="min-h-[44px] bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs rounded-full px-3.5 py-2 inline-flex items-center gap-1 shadow-md shadow-indigo-600/25 border border-white/40 transition-all active:scale-95 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>Nova OS</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {(mobileSearchOpen || Boolean(searchQuery)) && (
+            <div className="pb-2.5 pt-0.5">
+              <div className="relative w-full">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                  <Search className="w-4 h-4 stroke-[2.2]" />
+                </div>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  placeholder="Buscar OS, empresa, CNPJ ou faca..."
+                  className="liquid-glass-pill w-full min-h-[44px] pl-10 pr-11 py-2 rounded-full text-base text-slate-900 placeholder-slate-500 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => onSearchChange('')}
+                    aria-label="Limpar busca"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-xs font-bold text-slate-500 hover:text-slate-900 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Desktop & Tablet Header (>= 768px) */}
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-2 sm:gap-3 min-w-0">
+          {/* Tablet Hamburger + Brand + Search */}
           <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
             <button
               type="button"
@@ -446,9 +584,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </div>
           </div>
 
-          {/* Right Controls: Nova OS CTA + Quick Exit on Mobile */}
+          {/* Right Controls: Nova OS CTA + Quick Exit on Tablet */}
           <div className="flex items-center gap-2 shrink-0">
-            {userRole === 'admin' && (activeSection === 'bento_home' || activeSection === 'esteira') && (
+            {showNewOrderCta && (
               <button
                 type="button"
                 onClick={onOpenNewOrder}
@@ -471,6 +609,68 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
         </div>
       </header>
+
+      {/* Mobile Fixed Bottom Navigation Bar (< 768px) */}
+      <nav
+        aria-label="Navegação principal mobile"
+        className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/85 backdrop-blur-xl border-t border-white/80 shadow-[0_-8px_28px_rgba(15,23,42,0.10)] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
+      >
+        <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
+          {mobileNavItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectSection(item.id)}
+                className={`min-h-[48px] min-w-[44px] w-full rounded-2xl px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${
+                  isActive
+                    ? 'text-indigo-700 bg-indigo-500/15'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate max-w-full leading-tight">
+                  {item.label}
+                </span>
+                {item.badge !== undefined && (
+                  <span
+                    className={`absolute top-1 right-2 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${
+                      item.alert
+                        ? 'bg-rose-600 text-white'
+                        : isActive
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-700 text-white'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          {userRole === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Mais seções do menu"
+              className={`min-h-[48px] min-w-[44px] w-full rounded-2xl px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${
+                isMobileMoreActive || drawerOpen
+                  ? 'text-indigo-700 bg-indigo-500/15'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MoreHorizontal className="w-4 h-4 shrink-0" />
+              <span className="truncate max-w-full leading-tight">Mais</span>
+              {(counts.openReturns > 0 || (counts.backupAlerts || 0) > 0) && (
+                <span className="absolute top-1.5 right-3.5 w-2 h-2 rounded-full bg-rose-600" />
+              )}
+            </button>
+          )}
+        </div>
+      </nav>
 
       {/* Mobile / Tablet Slide-out Drawer (< 1024px) */}
       {drawerOpen && (

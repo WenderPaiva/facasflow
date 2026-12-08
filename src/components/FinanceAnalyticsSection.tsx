@@ -510,44 +510,46 @@ export const FinanceAnalyticsSection: React.FC<FinanceAnalyticsSectionProps> = (
               </div>
 
               <div className="flex flex-col md:flex-row items-center justify-around gap-6 my-4">
-                <div className="relative w-44 h-44 flex items-center justify-center shrink-0">
-                  <svg className="w-44 h-44 -rotate-90" viewBox="0 0 180 180">
-                    <circle
-                      cx="90"
-                      cy="90"
-                      r={radius}
-                      fill="transparent"
-                      stroke="rgba(255,255,255,0.55)"
-                      strokeWidth="20"
-                    />
-                    {donutSegments.map((seg) => (
+                <div className="h-60 md:h-auto flex items-center justify-center w-full md:w-auto">
+                  <div className="relative w-44 h-44 flex items-center justify-center shrink-0">
+                    <svg className="w-44 h-44 -rotate-90" viewBox="0 0 180 180">
                       <circle
-                        key={seg.modality}
                         cx="90"
                         cy="90"
                         r={radius}
                         fill="transparent"
-                        stroke={seg.colorHex}
-                        strokeWidth={hoveredModality === seg.modality ? '24' : '20'}
-                        strokeDasharray={seg.strokeDasharray}
-                        strokeDashoffset={seg.strokeDashoffset}
-                        strokeLinecap="butt"
-                        className="transition-all duration-300 cursor-pointer"
-                        onMouseEnter={() => setHoveredModality(seg.modality)}
-                        onMouseLeave={() => setHoveredModality(null)}
+                        stroke="rgba(255,255,255,0.55)"
+                        strokeWidth="20"
                       />
-                    ))}
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                      Volume Total
-                    </span>
-                    <span className="text-sm font-black text-slate-900 font-mono mt-0.5">
-                      {formatBRL(financials.totalVolume)}
-                    </span>
-                    <span className="text-[10px] text-indigo-700 font-bold mt-0.5">
-                      {orders.length} OS
-                    </span>
+                      {donutSegments.map((seg) => (
+                        <circle
+                          key={seg.modality}
+                          cx="90"
+                          cy="90"
+                          r={radius}
+                          fill="transparent"
+                          stroke={seg.colorHex}
+                          strokeWidth={hoveredModality === seg.modality ? '24' : '20'}
+                          strokeDasharray={seg.strokeDasharray}
+                          strokeDashoffset={seg.strokeDashoffset}
+                          strokeLinecap="butt"
+                          className="transition-all duration-300 cursor-pointer"
+                          onMouseEnter={() => setHoveredModality(seg.modality)}
+                          onMouseLeave={() => setHoveredModality(null)}
+                        />
+                      ))}
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                        Volume Total
+                      </span>
+                      <span className="text-sm font-black text-slate-900 font-mono mt-0.5">
+                        {formatBRL(financials.totalVolume)}
+                      </span>
+                      <span className="text-[10px] text-indigo-700 font-bold mt-0.5">
+                        {orders.length} OS
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -809,7 +811,7 @@ export const FinanceAnalyticsSection: React.FC<FinanceAnalyticsSectionProps> = (
                           onClick={() => openFinanceEditModal(order)}
                           title="Editar valor, status ou observação financeira"
                           aria-label="Editar valor, status ou observação financeira"
-                          className="btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                          className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-full bg-white/60 hover:bg-indigo-500/20 disabled:opacity-50 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -823,7 +825,7 @@ export const FinanceAnalyticsSection: React.FC<FinanceAnalyticsSectionProps> = (
                             )
                           }
                           aria-label="Excluir esta OS"
-                          className="btn-compact w-9 h-9 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                          className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
                         >
                           {busyOrderAction === `del:${order.id}` ? (
                             <Loader2 className="w-4 h-4 animate-spin text-rose-600" />
@@ -842,12 +844,12 @@ export const FinanceAnalyticsSection: React.FC<FinanceAnalyticsSectionProps> = (
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30">
-                    <th className="py-3.5 px-5 font-extrabold">OS / Empresa</th>
-                    <th className="py-3.5 px-4 font-extrabold">Ferramenta</th>
-                    <th className="py-3.5 px-4 font-extrabold">Modalidade</th>
-                    <th className="py-3.5 px-4 font-extrabold">Vencimento / Status</th>
-                    <th className="py-3.5 px-4 text-right font-extrabold">Valor</th>
-                    <th className="py-3.5 px-5 text-right font-extrabold">Ações</th>
+                    <th className="py-3.5 px-5 font-extrabold whitespace-nowrap">OS / Empresa</th>
+                    <th className="py-3.5 px-4 font-extrabold whitespace-nowrap">Ferramenta</th>
+                    <th className="py-3.5 px-4 font-extrabold whitespace-nowrap">Modalidade</th>
+                    <th className="py-3.5 px-4 font-extrabold whitespace-nowrap">Vencimento / Status</th>
+                    <th className="py-3.5 px-4 text-right font-extrabold whitespace-nowrap">Valor</th>
+                    <th className="py-3.5 px-5 text-right font-extrabold whitespace-nowrap">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/45 text-xs">
@@ -1063,7 +1065,7 @@ export const FinanceAnalyticsSection: React.FC<FinanceAnalyticsSectionProps> = (
             role="dialog"
             aria-modal="true"
             aria-label={`Editar financeiro da ${editingFinanceOrder.id}`}
-            className="w-full md:max-w-lg max-h-[92dvh] rounded-t-[28px] md:rounded-[30px] liquid-glass bg-white/75 shadow-2xl flex flex-col overflow-hidden"
+            className="w-full md:max-w-lg max-h-[85dvh] md:max-h-[92dvh] rounded-t-[28px] md:rounded-[30px] liquid-glass bg-white/75 shadow-2xl flex flex-col overflow-hidden animate-bottom-sheet"
           >
             {/* Header */}
             <div className="px-5 pt-5 pb-3 border-b border-white/60 flex items-center justify-between gap-2 shrink-0">
@@ -1154,7 +1156,7 @@ export const FinanceAnalyticsSection: React.FC<FinanceAnalyticsSectionProps> = (
                   <label className="text-xs font-bold text-slate-700 block mb-1.5">
                     Modalidade de Pagamento
                   </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                     {(Object.keys(PAYMENT_MODALITY_META) as PaymentModality[]).map((mod) => {
                       const meta = PAYMENT_MODALITY_META[mod];
                       const selected = finModality === mod;

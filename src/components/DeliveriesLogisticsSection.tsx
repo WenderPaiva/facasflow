@@ -245,7 +245,7 @@ export const DeliveriesLogisticsSection: React.FC<DeliveriesLogisticsSectionProp
             type="button"
             disabled={Boolean(deletingId)}
             onClick={() => void handleDelete(del.id)}
-            className="btn-compact w-9 h-9 rounded-2xl bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+            className="btn-compact min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-2xl bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
             title="Excluir registro de entrega"
             aria-label="Excluir registro de entrega"
           >
@@ -317,7 +317,7 @@ export const DeliveriesLogisticsSection: React.FC<DeliveriesLogisticsSectionProp
             <label className="text-xs font-bold text-slate-700 block mb-1.5">
               2. Modalidade e Responsável pela Retirada
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {(Object.keys(DELIVERY_METHOD_META) as DeliveryMethod[]).map((m) => {
                 const meta = DELIVERY_METHOD_META[m];
                 const active = method === m;
@@ -326,7 +326,7 @@ export const DeliveriesLogisticsSection: React.FC<DeliveriesLogisticsSectionProp
                     type="button"
                     key={m}
                     onClick={() => setMethod(m)}
-                    className={`py-2.5 px-3 rounded-2xl text-xs font-bold border text-left transition cursor-pointer ${
+                    className={`min-h-[44px] py-2.5 px-3 rounded-2xl text-xs font-bold border text-left transition cursor-pointer ${
                       active
                         ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
                         : 'liquid-glass-pill text-slate-700'
@@ -355,7 +355,7 @@ export const DeliveriesLogisticsSection: React.FC<DeliveriesLogisticsSectionProp
           </div>
 
           {/* 4. Data e Hora Exata da Saída */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1.5">
                 Data da Saída

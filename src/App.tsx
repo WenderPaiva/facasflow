@@ -2544,16 +2544,21 @@ export const App: React.FC = () => {
 
   return (
     <>
-      <div className="no-print min-h-[100dvh] text-slate-900 pb-24 relative selection:bg-indigo-500 selection:text-white">
-        {/* Ambient Liquid Glass Morphing Blobs */}
-        <div className="blob blob-1" />
-        <div className="blob blob-2" />
-        <div className="blob blob-3" />
-        <div className="blob blob-4" />
-        <div className="blob blob-5" />
+      <div className="no-print min-h-[100dvh] w-full max-w-full overflow-x-clip text-slate-900 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-24 relative selection:bg-indigo-500 selection:text-white">
+        {/* Ambient Liquid Glass Morphing Blobs (clipped to prevent mobile overflow) */}
+        <div
+          className="fixed inset-0 overflow-hidden pointer-events-none z-0"
+          aria-hidden="true"
+        >
+          <div className="blob blob-1" />
+          <div className="blob blob-2" />
+          <div className="blob blob-3" />
+          <div className="blob blob-4" />
+          <div className="blob blob-5" />
+        </div>
 
-        {/* Dashboard Shell (sem z-index próprio para não prender modais abaixo do FAB) */}
-        <div className="max-w-[1720px] mx-auto flex gap-5 relative p-3 sm:p-5 lg:p-7 min-w-0">
+        {/* Dashboard Shell */}
+        <div className="max-w-[1720px] mx-auto flex gap-5 relative px-4 py-3 md:p-5 lg:p-7 min-w-0">
           <LiquidSidebar
             activeSection={effectiveSection}
             onSelectSection={handleSelectSection}
@@ -2883,7 +2888,7 @@ export const App: React.FC = () => {
         {toast && (
           <div
             role="status"
-            className={`fixed bottom-20 right-4 sm:right-6 z-[75] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl liquid-glass ring-2 ${
+            className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-20 right-4 sm:right-6 z-[75] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl liquid-glass ring-2 ${
               toast.variant === 'err'
                 ? 'ring-rose-500/70 text-rose-900'
                 : 'ring-indigo-400/50 text-slate-900'
@@ -2905,22 +2910,6 @@ export const App: React.FC = () => {
               </button>
             )}
           </div>
-        )}
-
-        {/* Prominent Floating Action Button ("Nova OS") - Mobile/Tablet Admin Only */}
-        {session.role === 'admin' &&
-          (effectiveSection === 'bento_home' ||
-            effectiveSection === 'esteira') && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditingOrder(null);
-              setIsNewModalOpen(true);
-            }}
-            className="md:hidden fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-20 min-h-[48px] inline-flex items-center gap-2 px-5 py-3 rounded-full font-bold text-sm bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 active:scale-95 text-white border border-white/40 shadow-2xl shadow-indigo-600/40 transition-all cursor-pointer"
-          >
-            <span>Nova OS</span>
-          </button>
         )}
 
         {/* Fast Entry Modal */}

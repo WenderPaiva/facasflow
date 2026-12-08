@@ -686,7 +686,8 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
               </div>
             </div>
 
-            <div className="grid grid-cols-7 gap-1 text-center">
+            <div className="overflow-x-auto">
+              <div className="grid grid-cols-7 gap-1 text-center min-w-[280px]">
               {WEEKDAY_LABELS.map((wd) => (
                 <div
                   key={wd}
@@ -715,7 +716,7 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
                     onClick={() =>
                       setSelectedDay((prev) => (prev === dayNum ? null : dayNum))
                     }
-                    className={`btn-compact relative h-10 rounded-xl text-xs font-bold flex flex-col items-center justify-center transition cursor-pointer ${
+                    className={`btn-compact relative min-h-[44px] md:min-h-0 md:h-10 rounded-xl text-xs font-bold flex flex-col items-center justify-center transition cursor-pointer ${
                       isSelected
                         ? 'bg-indigo-600 text-white shadow-md ring-2 ring-indigo-300'
                         : hasItems
@@ -745,6 +746,7 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
                   </button>
                 );
               })}
+              </div>
             </div>
           </div>
 
@@ -991,7 +993,7 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
                   Valor em R$
@@ -1030,7 +1032,7 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
                   Vencimento
@@ -1070,11 +1072,11 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
               <label className="text-xs font-bold text-slate-700 block mb-1">
                 Status do Pagamento
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setProvStatus('pendente')}
-                  className={`min-h-[42px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[44px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     provStatus !== 'pago'
                       ? 'bg-amber-500/20 text-amber-900 border-amber-400/80 shadow-sm'
                       : 'liquid-glass-pill text-slate-600'
@@ -1086,7 +1088,7 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
                 <button
                   type="button"
                   onClick={() => setProvStatus('pago')}
-                  className={`min-h-[42px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[44px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     provStatus === 'pago'
                       ? 'bg-emerald-500/20 text-emerald-900 border-emerald-400/80 shadow-sm'
                       : 'liquid-glass-pill text-slate-600'
@@ -1310,7 +1312,7 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
                   Salário em R$
@@ -1346,7 +1348,7 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
                   Dia de Recebimento (1–31)
@@ -1390,11 +1392,11 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
               <label className="text-xs font-bold text-slate-700 block mb-1">
                 Status do Pagamento ({MONTH_NAMES[selectedMonth]}/{selectedYear})
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setEmpPaymentStatus('pendente')}
-                  className={`min-h-[42px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[44px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     empPaymentStatus === 'pendente'
                       ? 'bg-amber-500/20 text-amber-900 border-amber-400/80 shadow-sm'
                       : 'liquid-glass-pill text-slate-600'
@@ -1406,7 +1408,7 @@ export const CollaboratorsSubsection: React.FC<CollaboratorsSubsectionProps> = (
                 <button
                   type="button"
                   onClick={() => setEmpPaymentStatus('pago')}
-                  className={`min-h-[42px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  className={`min-h-[44px] px-3 py-2 rounded-2xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition cursor-pointer ${
                     empPaymentStatus === 'pago'
                       ? 'bg-emerald-500/20 text-emerald-900 border-emerald-400/80 shadow-sm'
                       : 'liquid-glass-pill text-slate-600'

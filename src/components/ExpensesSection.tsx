@@ -699,7 +699,7 @@ export const ExpensesSection: React.FC<ExpensesSectionProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs min-w-0">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-x-3 gap-y-1 text-xs min-w-0">
                       <div className="min-w-0">
                         <span className="text-slate-500 font-semibold block">Competência</span>
                         <span className="font-bold text-slate-800">
@@ -713,7 +713,7 @@ export const ExpensesSection: React.FC<ExpensesSectionProps> = ({
                         </span>
                       </div>
                       {exp.descricao && (
-                        <div className="col-span-2 min-w-0">
+                        <div className="md:col-span-2 min-w-0">
                           <span className="text-slate-500 font-semibold block">Descrição</span>
                           <span className="font-semibold text-slate-900 break-words">
                             {exp.descricao}
@@ -721,7 +721,7 @@ export const ExpensesSection: React.FC<ExpensesSectionProps> = ({
                         </div>
                       )}
                       {exp.fornecedor && (
-                        <div className="col-span-2 min-w-0">
+                        <div className="md:col-span-2 min-w-0">
                           <span className="text-slate-500 font-semibold block">Fornecedor</span>
                           <span className="font-semibold text-slate-800 break-words">
                             {exp.fornecedor}
@@ -782,7 +782,7 @@ export const ExpensesSection: React.FC<ExpensesSectionProps> = ({
                         ['status', 'Status'],
                       ] as const
                     ).map(([field, label]) => (
-                      <th key={field} className="py-3 px-3.5 font-extrabold">
+                      <th key={field} className="py-3 px-3.5 font-extrabold whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => toggleSort(field)}
@@ -793,7 +793,7 @@ export const ExpensesSection: React.FC<ExpensesSectionProps> = ({
                         </button>
                       </th>
                     ))}
-                    <th className="py-3 px-4 text-right font-extrabold">Ações</th>
+                    <th className="py-3 px-4 text-right font-extrabold whitespace-nowrap">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/45 text-xs">
@@ -917,7 +917,7 @@ export const ExpensesSection: React.FC<ExpensesSectionProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label={editingId ? 'Editar despesa' : 'Nova despesa'}
-            className="liquid-glass w-full md:max-w-2xl max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80"
+            className="liquid-glass w-full md:max-w-2xl max-h-[85dvh] md:max-h-[92dvh] rounded-t-[28px] md:rounded-[28px] flex flex-col overflow-hidden shadow-2xl border border-white/80 animate-bottom-sheet"
           >
             {/* Header */}
             <div className="px-5 py-4 border-b border-white/60 flex items-center justify-between gap-2 shrink-0">
@@ -1234,7 +1234,7 @@ export const ExpensesSection: React.FC<ExpensesSectionProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Confirmar exclusão de despesa"
-            className="liquid-glass w-full md:max-w-md rounded-t-[28px] md:rounded-[28px] p-6 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+            className="liquid-glass w-full md:max-w-md max-h-[85dvh] overflow-y-auto rounded-t-[28px] md:rounded-[28px] p-6 space-y-4 shadow-2xl border border-white/80 pb-[calc(1.5rem+env(safe-area-inset-bottom))] animate-bottom-sheet"
           >
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-full bg-rose-500/20 flex items-center justify-center shrink-0">

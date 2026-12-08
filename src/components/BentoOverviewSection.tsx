@@ -96,10 +96,10 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
   }, [stock]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 md:space-y-5">
       {/* TOP KPI ROW: 6 LIQUID GLASS CARDS (iOS 26 Style) */}
       <section
-        className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4"
+        className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3 md:gap-4"
         data-purpose="kpi-metrics-row"
       >
         {/* KPI 1: Volume Total */}
@@ -319,9 +319,9 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
       </section>
 
       {/* MAIN BENTO ROW: HERO + FINANCIAL PULSE + MODALITY CHART */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5">
         {/* HERO LIQUID GLASS COMMAND CARD (5 Cols) */}
-        <div className="md:col-span-5 liquid-glass rounded-[28px] p-6 flex flex-col justify-between relative overflow-hidden">
+        <div className="md:col-span-5 liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between relative overflow-hidden">
           <div className="flex items-start justify-between gap-3">
             <div>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60 backdrop-blur-md">
@@ -338,37 +338,52 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/60">
-            <div>
-              <span className="text-[11px] font-semibold text-slate-600 block">
-                Facas Ativas
-              </span>
-              <span className="text-3xl font-black text-slate-900 tracking-tight">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/60">
+            <div className="flex items-center justify-between md:block p-2.5 md:p-0 rounded-2xl bg-white/40 md:bg-transparent">
+              <div>
+                <span className="text-[11px] font-semibold text-slate-600 block">
+                  Facas Ativas
+                </span>
+                <span className="text-[10px] font-bold text-indigo-700 block md:hidden mt-0.5">
+                  Na bancada
+                </span>
+              </div>
+              <span className="text-3xl font-black text-slate-900 tracking-tight md:block">
                 {activeProductionCount}
               </span>
-              <span className="text-[10px] font-bold text-indigo-700 block mt-0.5">
+              <span className="hidden md:block text-[10px] font-bold text-indigo-700 mt-0.5">
                 Na bancada
               </span>
             </div>
-            <div>
-              <span className="text-[11px] font-semibold text-slate-600 block">
-                Prontas
-              </span>
-              <span className="text-3xl font-black text-emerald-700 tracking-tight">
+            <div className="flex items-center justify-between md:block p-2.5 md:p-0 rounded-2xl bg-white/40 md:bg-transparent">
+              <div>
+                <span className="text-[11px] font-semibold text-slate-600 block">
+                  Prontas
+                </span>
+                <span className="text-[10px] font-bold text-slate-600 block md:hidden mt-0.5">
+                  Finalizadas
+                </span>
+              </div>
+              <span className="text-3xl font-black text-emerald-700 tracking-tight md:block">
                 {readyCount}
               </span>
-              <span className="text-[10px] font-bold text-slate-600 block mt-0.5">
+              <span className="hidden md:block text-[10px] font-bold text-slate-600 mt-0.5">
                 Finalizadas
               </span>
             </div>
-            <div>
-              <span className="text-[11px] font-semibold text-slate-600 block">
-                Empresas
-              </span>
-              <span className="text-3xl font-black text-indigo-700 tracking-tight">
+            <div className="flex items-center justify-between md:block p-2.5 md:p-0 rounded-2xl bg-white/40 md:bg-transparent">
+              <div>
+                <span className="text-[11px] font-semibold text-slate-600 block">
+                  Empresas
+                </span>
+                <span className="text-[10px] font-bold text-slate-600 block md:hidden mt-0.5">
+                  Cadastradas
+                </span>
+              </div>
+              <span className="text-3xl font-black text-indigo-700 tracking-tight md:block">
                 {companies.length}
               </span>
-              <span className="text-[10px] font-bold text-slate-600 block mt-0.5">
+              <span className="hidden md:block text-[10px] font-bold text-slate-600 mt-0.5">
                 Cadastradas
               </span>
             </div>
@@ -378,7 +393,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         {/* FINANCIAL PULSE CARD (4 Cols) */}
         <div
           onClick={() => onNavigate('financeiro')}
-          className="md:col-span-4 liquid-glass rounded-[28px] p-6 cursor-pointer flex flex-col justify-between group hover:-translate-y-0.5"
+          className="md:col-span-4 liquid-glass rounded-[28px] p-4 md:p-6 cursor-pointer flex flex-col justify-between group hover:-translate-y-0.5"
         >
           <div className="flex items-center justify-between">
             <div>
@@ -397,7 +412,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/60">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/60">
             <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-300/60 backdrop-blur-md">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-700">
                 <AlertCircle className="w-3.5 h-3.5" />
@@ -429,7 +444,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         {/* PAYMENT MODALITY PILL CHART (3 Cols) */}
         <div
           onClick={() => onNavigate('financeiro')}
-          className="md:col-span-3 liquid-glass rounded-[28px] p-6 cursor-pointer flex flex-col justify-between hover:-translate-y-0.5"
+          className="md:col-span-3 liquid-glass rounded-[28px] p-4 md:p-6 cursor-pointer flex flex-col justify-between hover:-translate-y-0.5 min-w-0"
         >
           <div className="flex items-center justify-between">
             <div>
@@ -443,7 +458,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
             <CalendarClock className="w-4 h-4 text-indigo-600" />
           </div>
 
-          <div className="flex items-end justify-between gap-2 h-28 pt-4">
+          <div className="flex items-end justify-between gap-2 h-60 md:h-28 pt-4 min-w-0">
             {financials.byModality.map((item) => {
               const heightPct = Math.max(14, item.percentage);
               return (
@@ -463,7 +478,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
                       className="w-full rounded-xl transition-all duration-500 shadow-sm"
                     />
                   </div>
-                  <span className="text-[9px] font-bold text-slate-700 truncate max-w-full">
+                  <span className="text-[10px] font-bold text-slate-700 truncate max-w-full">
                     {PAYMENT_MODALITY_META[item.modality]?.short.split(' ')[0]}
                   </span>
                 </div>
@@ -474,7 +489,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
       </div>
 
       {/* SECOND ROW: 6-STAGE PRODUCTION PIPELINE */}
-      <div className="liquid-glass rounded-[28px] p-6">
+      <div className="liquid-glass rounded-[28px] p-4 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 border border-indigo-300/60 flex items-center justify-center text-indigo-700">
@@ -493,14 +508,14 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('esteira')}
-            className="liquid-glass-pill inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-slate-800 hover:text-indigo-700 cursor-pointer"
+            className="liquid-glass-pill min-h-[44px] md:min-h-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-slate-800 hover:text-indigo-700 cursor-pointer"
           >
             <span>Abrir Esteira Completa</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3">
           {PRODUCTION_STAGES.map((st) => {
             const count = stageCounts[st.id] || 0;
             return (
@@ -528,9 +543,9 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
       </div>
 
       {/* THIRD ROW: 4 LIQUID GLASS WIDGETS (CRM, LOGÍSTICA, RETORNOS, ESTOQUE) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-5">
         {/* Widget 1: Empresas & Ferramental */}
-        <div className="liquid-glass rounded-[28px] p-6 flex flex-col justify-between">
+        <div className="liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
@@ -542,7 +557,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('empresas')}
-                className="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-0.5 cursor-pointer"
+                className="min-h-[44px] md:min-h-0 px-2 md:px-0 text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
               >
                 Ver CRM <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
@@ -585,7 +600,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         </div>
 
         {/* Widget 2: Logística de Saída */}
-        <div className="liquid-glass rounded-[28px] p-6 flex flex-col justify-between">
+        <div className="liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
@@ -597,7 +612,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('entregas')}
-                className="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-0.5 cursor-pointer"
+                className="min-h-[44px] md:min-h-0 px-2 md:px-0 text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
               >
                 Ver Saídas <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
@@ -638,7 +653,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         </div>
 
         {/* Widget 3: Retornos & Garantia */}
-        <div className="liquid-glass rounded-[28px] p-6 flex flex-col justify-between">
+        <div className="liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
@@ -650,7 +665,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('retornos')}
-                className="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-0.5 cursor-pointer"
+                className="min-h-[44px] md:min-h-0 px-2 md:px-0 text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
               >
                 Ver Bancada <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
@@ -692,7 +707,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         </div>
 
         {/* Widget 4: Estoque — Itens em Falta por Categoria */}
-        <div className="liquid-glass rounded-[28px] p-6 flex flex-col justify-between">
+        <div className="liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
@@ -704,7 +719,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('estoque')}
-                className="text-xs font-bold text-indigo-700 hover:underline flex items-center gap-0.5 cursor-pointer"
+                className="min-h-[44px] md:min-h-0 px-2 md:px-0 text-xs font-bold text-indigo-700 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
               >
                 Ver Estoque <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
