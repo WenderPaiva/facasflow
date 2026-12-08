@@ -4822,13 +4822,13 @@ const HeaderBar = ({ activeSection, onSelectSection, searchQuery, onSearchChange
             },
         ];
     return (react_1.default.createElement(react_1.default.Fragment, null,
-        react_1.default.createElement("header", { className: "sticky lg:static top-0 z-30 md:z-20 flex flex-col gap-0 md:gap-2.5 pt-[env(safe-area-inset-top)] lg:pt-0 pb-0 md:pb-2 lg:pb-0 -mx-4 px-4 md:-mx-5 md:px-5 lg:mx-0 lg:px-0 bg-white/95 md:bg-gradient-to-b md:from-white/55 md:to-transparent lg:bg-none md:backdrop-blur-md lg:backdrop-blur-none border-b border-slate-200/80 md:border-b-0 shadow-xs md:shadow-none min-w-0", "data-purpose": "top-navigation-bar" },
+        react_1.default.createElement("header", { className: "sticky lg:static top-0 z-30 md:z-20 flex flex-col gap-0 md:gap-2.5 pt-[calc(0.25rem+env(safe-area-inset-top))] lg:pt-0 pb-1 md:pb-2 lg:pb-0 -mx-4 px-4 md:-mx-5 md:px-5 lg:mx-0 lg:px-0 bg-transparent bg-gradient-to-b from-white/40 via-white/20 to-transparent md:from-white/30 md:via-white/15 md:to-transparent lg:bg-none backdrop-blur-md lg:backdrop-blur-none border-b-0 shadow-none min-w-0", "data-purpose": "top-navigation-bar" },
             react_1.default.createElement("div", { className: "md:hidden flex flex-col min-w-0" },
                 react_1.default.createElement("div", { className: "h-14 flex items-center justify-between gap-2 min-w-0" },
                     react_1.default.createElement("div", { className: "flex items-center gap-2.5 min-w-0" },
                         react_1.default.createElement("button", { type: "button", onClick: () => setDrawerOpen(true), "aria-label": "Abrir menu de navega\u00E7\u00E3o", className: "min-h-[44px] min-w-[44px] rounded-full liquid-glass-pill flex items-center justify-center text-slate-800 hover:text-indigo-700 cursor-pointer shrink-0" },
                             react_1.default.createElement(lucide_react_1.Menu, { className: "w-5 h-5 stroke-[2.2]" })),
-                        react_1.default.createElement("h1", { className: "text-base font-extrabold text-slate-900 truncate min-w-0" }, currentSectionMeta.shortLabel)),
+                        react_1.default.createElement("h1", { className: "text-base font-extrabold text-slate-900 frosted-text-depth truncate min-w-0" }, currentSectionMeta.shortLabel)),
                     react_1.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" },
                         react_1.default.createElement("button", { type: "button", onClick: () => setMobileSearchOpen((v) => !v), "aria-label": mobileSearchOpen ? 'Fechar busca' : 'Buscar', "aria-expanded": mobileSearchOpen || Boolean(searchQuery), className: `min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center transition cursor-pointer shrink-0 ${mobileSearchOpen || Boolean(searchQuery)
                                 ? 'bg-indigo-600 text-white shadow-sm'
@@ -4861,28 +4861,29 @@ const HeaderBar = ({ activeSection, onSelectSection, searchQuery, onSearchChange
                     react_1.default.createElement("button", { type: "button", onClick: onLogout, "aria-label": "Sair", className: "lg:hidden liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-bold text-slate-800 hover:text-rose-600 cursor-pointer", title: "Sair" },
                         react_1.default.createElement(lucide_react_1.LogOut, { className: "w-4 h-4" }),
                         react_1.default.createElement("span", { className: "hidden sm:inline" }, "Sair"))))),
-        react_1.default.createElement("nav", { "aria-label": "Navega\u00E7\u00E3o principal mobile", className: "fixed bottom-0 left-0 w-full z-40 md:hidden bg-white/95 border-t border-slate-200/80 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]" },
-            react_1.default.createElement("div", { className: "grid grid-cols-5 gap-1 max-w-md mx-auto" },
-                mobileNavItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = activeSection === item.id;
-                    return (react_1.default.createElement("button", { key: item.id, type: "button", onClick: () => onSelectSection(item.id), className: `min-h-[48px] min-w-[44px] w-full rounded-2xl px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${isActive
-                            ? 'text-indigo-700 bg-indigo-500/15'
-                            : 'text-slate-600 hover:text-slate-900'}` },
-                        react_1.default.createElement(Icon, { className: "w-4 h-4 shrink-0" }),
-                        react_1.default.createElement("span", { className: "truncate max-w-full leading-tight" }, item.label),
-                        item.badge !== undefined && (react_1.default.createElement("span", { className: `absolute top-1 right-2 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${item.alert
-                                ? 'bg-rose-600 text-white'
-                                : isActive
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-slate-700 text-white'}` }, item.badge))));
-                }),
-                userRole === 'admin' && (react_1.default.createElement("button", { type: "button", onClick: () => setDrawerOpen(true), "aria-label": "Mais se\u00E7\u00F5es do menu", className: `min-h-[48px] min-w-[44px] w-full rounded-2xl px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${isMobileMoreActive || drawerOpen
-                        ? 'text-indigo-700 bg-indigo-500/15'
-                        : 'text-slate-600 hover:text-slate-900'}` },
-                    react_1.default.createElement(lucide_react_1.MoreHorizontal, { className: "w-4 h-4 shrink-0" }),
-                    react_1.default.createElement("span", { className: "truncate max-w-full leading-tight" }, "Mais"),
-                    (counts.openReturns > 0 || (counts.backupAlerts || 0) > 0) && (react_1.default.createElement("span", { className: "absolute top-1.5 right-3.5 w-2 h-2 rounded-full bg-rose-600" })))))),
+        react_1.default.createElement("div", { className: "fixed bottom-0 inset-x-0 z-50 md:hidden pointer-events-none px-3 pt-2 pb-[calc(0.625rem+env(safe-area-inset-bottom))]" },
+            react_1.default.createElement("nav", { "aria-label": "Navega\u00E7\u00E3o principal mobile", className: "pointer-events-auto liquid-glass-nav max-w-md mx-auto rounded-[26px] px-1.5 py-1.5" },
+                react_1.default.createElement("div", { className: "grid grid-cols-5 gap-1" },
+                    mobileNavItems.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = activeSection === item.id;
+                        return (react_1.default.createElement("button", { key: item.id, type: "button", onClick: () => onSelectSection(item.id), className: `min-h-[48px] min-w-[44px] w-full rounded-[20px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${isActive
+                                ? 'text-indigo-700 bg-white/70 shadow-sm border border-white/85'
+                                : 'text-slate-700 hover:text-slate-950'}` },
+                            react_1.default.createElement(Icon, { className: "w-4 h-4 shrink-0" }),
+                            react_1.default.createElement("span", { className: "truncate max-w-full leading-tight" }, item.label),
+                            item.badge !== undefined && (react_1.default.createElement("span", { className: `absolute top-1 right-2 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${item.alert
+                                    ? 'bg-rose-600 text-white'
+                                    : isActive
+                                        ? 'bg-indigo-600 text-white'
+                                        : 'bg-slate-700 text-white'}` }, item.badge))));
+                    }),
+                    userRole === 'admin' && (react_1.default.createElement("button", { type: "button", onClick: () => setDrawerOpen(true), "aria-label": "Mais se\u00E7\u00F5es do menu", className: `min-h-[48px] min-w-[44px] w-full rounded-[20px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${isMobileMoreActive || drawerOpen
+                            ? 'text-indigo-700 bg-white/70 shadow-sm border border-white/85'
+                            : 'text-slate-700 hover:text-slate-950'}` },
+                        react_1.default.createElement(lucide_react_1.MoreHorizontal, { className: "w-4 h-4 shrink-0" }),
+                        react_1.default.createElement("span", { className: "truncate max-w-full leading-tight" }, "Mais"),
+                        (counts.openReturns > 0 || (counts.backupAlerts || 0) > 0) && (react_1.default.createElement("span", { className: "absolute top-1.5 right-3.5 w-2 h-2 rounded-full bg-rose-600" }))))))),
         drawerOpen && (react_1.default.createElement("div", { className: "fixed inset-0 z-[70] lg:hidden flex", role: "dialog", "aria-modal": "true", "aria-label": "Menu de navega\u00E7\u00E3o" },
             react_1.default.createElement("div", { onClick: () => setDrawerOpen(false), className: "fixed inset-0 bg-slate-900/45 backdrop-blur-sm" }),
             react_1.default.createElement("div", { className: "relative z-10 w-[280px] max-w-[85vw] h-[100dvh] liquid-glass p-5 rounded-r-[28px] shadow-2xl border-r border-white/75 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))]" },
@@ -4979,20 +4980,20 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
         };
     }, [stock]);
     return (react_1.default.createElement("div", { className: "space-y-4 md:space-y-5" },
-        react_1.default.createElement("section", { className: "grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-2.5 min-[480px]:gap-3 md:gap-4", "data-purpose": "kpi-metrics-row" },
-            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer" },
-                react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                    react_1.default.createElement("div", { className: "flex items-center justify-between gap-1.5" },
-                        react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth truncate" }, "Volume Total"),
-                        react_1.default.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-800 border border-emerald-300/60 shrink-0" },
+        react_1.default.createElement("section", { className: "grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3 md:gap-4", "data-purpose": "kpi-metrics-row" },
+            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer" },
+                react_1.default.createElement("div", null,
+                    react_1.default.createElement("div", { className: "flex items-center justify-between gap-1" },
+                        react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth" }, "Volume Total"),
+                        react_1.default.createElement("span", { className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-800 border border-emerald-300/60 backdrop-blur-md" },
                             react_1.default.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" }),
                             "Live")),
-                    react_1.default.createElement("div", { className: "text-lg min-[480px]:text-xl font-black text-slate-900 mt-0.5 min-[480px]:mt-2 tracking-tight" }, (0, financeEngine_1.formatBRL)(financials.totalVolume)),
-                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-emerald-700 mt-0.5 min-[480px]:mt-1" },
+                    react_1.default.createElement("div", { className: "text-xl font-black text-slate-900 mt-2 tracking-tight" }, (0, financeEngine_1.formatBRL)(financials.totalVolume)),
+                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-emerald-700 mt-1" },
                         orders.length,
                         " OS registradas")),
-                react_1.default.createElement("div", { className: "w-20 h-9 shrink-0 min-[480px]:mt-3 min-[480px]:h-12 min-[480px]:w-full relative" },
-                    react_1.default.createElement("svg", { className: "w-full h-full overflow-visible", preserveAspectRatio: "none", viewBox: "0 0 180 50" },
+                react_1.default.createElement("div", { className: "mt-3 h-12 w-full relative" },
+                    react_1.default.createElement("svg", { className: "w-full h-full overflow-visible drop-shadow-md", preserveAspectRatio: "none", viewBox: "0 0 180 50" },
                         react_1.default.createElement("defs", null,
                             react_1.default.createElement("linearGradient", { id: "revGrad", x1: "0%", x2: "100%", y1: "0%", y2: "0%" },
                                 react_1.default.createElement("stop", { offset: "0%", stopColor: "#818cf8" }),
@@ -5000,14 +5001,14 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                                 react_1.default.createElement("stop", { offset: "100%", stopColor: "#06b6d4" }))),
                         react_1.default.createElement("path", { d: "M 0,35 Q 25,10 50,28 T 100,20 T 140,32 T 180,15", fill: "none", stroke: "url(#revGrad)", strokeDasharray: "3,3", strokeWidth: "2.5" }),
                         react_1.default.createElement("path", { d: "M 0,42 Q 30,25 60,35 T 115,15 T 150,28 T 180,22", fill: "none", opacity: "0.6", stroke: "url(#revGrad)", strokeDasharray: "2,3", strokeWidth: "1.8" })))),
-            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer" },
-                react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth block truncate" }, "A Receber 30/60d"),
-                    react_1.default.createElement("div", { className: "text-lg min-[480px]:text-xl font-black text-slate-900 mt-0.5 min-[480px]:mt-2 tracking-tight" }, (0, financeEngine_1.formatBRL)(financials.receivable30d)),
-                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-emerald-700 mt-0.5 min-[480px]:mt-1" },
+            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer" },
+                react_1.default.createElement("div", null,
+                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth" }, "A Receber 30/60d"),
+                    react_1.default.createElement("div", { className: "text-xl font-black text-slate-900 mt-2 tracking-tight" }, (0, financeEngine_1.formatBRL)(financials.receivable30d)),
+                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-emerald-700 mt-1" },
                         financials.receivableCount,
                         " t\u00EDtulo(s) ativos")),
-                react_1.default.createElement("div", { className: "w-20 h-9 shrink-0 rounded-xl overflow-hidden min-[480px]:mt-3 min-[480px]:h-12 min-[480px]:w-auto min-[480px]:-mx-4 min-[480px]:-mb-4 min-[480px]:rounded-none" },
+                react_1.default.createElement("div", { className: "mt-3 h-12 -mx-4 -mb-4 overflow-hidden" },
                     react_1.default.createElement("svg", { className: "w-full h-full", preserveAspectRatio: "none", viewBox: "0 0 160 50" },
                         react_1.default.createElement("defs", null,
                             react_1.default.createElement("linearGradient", { id: "mrrGrad", x1: "0%", x2: "0%", y1: "0%", y2: "100%" },
@@ -5015,22 +5016,22 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                                 react_1.default.createElement("stop", { offset: "100%", stopColor: "#34d399", stopOpacity: "0.05" }))),
                         react_1.default.createElement("path", { d: "M 0,45 Q 40,40 70,22 T 120,28 T 160,10 L 160,50 L 0,50 Z", fill: "url(#mrrGrad)" }),
                         react_1.default.createElement("path", { d: "M 0,45 Q 40,40 70,22 T 120,28 T 160,10", fill: "none", stroke: "#059669", strokeLinecap: "round", strokeWidth: "2.5" })))),
-            react_1.default.createElement("div", { onClick: () => onNavigate('esteira'), className: "liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer" },
-                react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth block truncate" }, "Facas na Bancada"),
-                    react_1.default.createElement("div", { className: "text-xl min-[480px]:text-2xl font-black text-slate-900 mt-0.5 min-[480px]:mt-2 tracking-tight" }, activeProductionCount),
-                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-indigo-700 mt-0.5 min-[480px]:mt-1" }, "Em produ\u00E7\u00E3o ativa")),
-                react_1.default.createElement("div", { className: "w-20 h-9 shrink-0 min-[480px]:mt-3 min-[480px]:h-12 min-[480px]:w-full flex items-center justify-center" },
-                    react_1.default.createElement("svg", { className: "w-full h-9 min-[480px]:h-10", viewBox: "0 0 160 40" },
+            react_1.default.createElement("div", { onClick: () => onNavigate('esteira'), className: "liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer" },
+                react_1.default.createElement("div", null,
+                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth" }, "Facas na Bancada"),
+                    react_1.default.createElement("div", { className: "text-2xl font-black text-slate-900 mt-2 tracking-tight" }, activeProductionCount),
+                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-indigo-700 mt-1" }, "Em produ\u00E7\u00E3o ativa")),
+                react_1.default.createElement("div", { className: "mt-3 h-12 flex items-center justify-center" },
+                    react_1.default.createElement("svg", { className: "w-full h-10 drop-shadow-sm", viewBox: "0 0 160 40" },
                         react_1.default.createElement("g", { fill: "#6366f1", opacity: "0.8" }, [10, 28, 46, 64, 82, 100, 118, 136, 150].map((cx) => [8, 19, 30].map((cy) => (react_1.default.createElement("circle", { key: `${cx}-${cy}`, cx: cx, cy: cy, r: "2.2" })))))))),
-            react_1.default.createElement("div", { onClick: () => onNavigate('entregas'), className: "liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer" },
-                react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth block truncate" }, "Prontas / Exped."),
-                    react_1.default.createElement("div", { className: "text-xl min-[480px]:text-2xl font-black text-emerald-700 mt-0.5 min-[480px]:mt-2 tracking-tight" }, readyCount),
-                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-600 mt-0.5 min-[480px]:mt-1" },
+            react_1.default.createElement("div", { onClick: () => onNavigate('entregas'), className: "liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer" },
+                react_1.default.createElement("div", null,
+                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth" }, "Prontas / Exped."),
+                    react_1.default.createElement("div", { className: "text-2xl font-black text-emerald-700 mt-2 tracking-tight" }, readyCount),
+                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-600 mt-1" },
                         deliveries.length,
                         " sa\u00EDda(s) log\u00EDsticas")),
-                react_1.default.createElement("div", { className: "w-20 h-9 shrink-0 rounded-xl overflow-hidden min-[480px]:mt-3 min-[480px]:h-12 min-[480px]:w-auto min-[480px]:-mx-4 min-[480px]:-mb-4 min-[480px]:rounded-none" },
+                react_1.default.createElement("div", { className: "mt-3 h-12 -mx-4 -mb-4 overflow-hidden" },
                     react_1.default.createElement("svg", { className: "w-full h-full", preserveAspectRatio: "none", viewBox: "0 0 160 50" },
                         react_1.default.createElement("defs", null,
                             react_1.default.createElement("linearGradient", { id: "readyGrad", x1: "0%", x2: "0%", y1: "0%", y2: "100%" },
@@ -5038,31 +5039,31 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                                 react_1.default.createElement("stop", { offset: "100%", stopColor: "#818cf8", stopOpacity: "0.05" }))),
                         react_1.default.createElement("path", { d: "M 0,42 Q 35,34 68,26 T 118,16 T 160,12 L 160,50 L 0,50 Z", fill: "url(#readyGrad)" }),
                         react_1.default.createElement("path", { d: "M 0,42 Q 35,34 68,26 T 118,16 T 160,12", fill: "none", stroke: "#4f46e5", strokeLinecap: "round", strokeWidth: "2.5" })))),
-            react_1.default.createElement("div", { onClick: () => onNavigate('empresas'), className: "liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer" },
-                react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth block truncate" }, "Empresas Ativas"),
-                    react_1.default.createElement("div", { className: "text-xl min-[480px]:text-2xl font-black text-slate-900 mt-0.5 min-[480px]:mt-2 tracking-tight" }, companies.length),
-                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-indigo-700 mt-0.5 min-[480px]:mt-1" }, "Base CRM cadastrada")),
-                react_1.default.createElement("div", { className: "w-20 shrink-0 min-[480px]:mt-3 min-[480px]:w-full flex items-center gap-1.5" },
+            react_1.default.createElement("div", { onClick: () => onNavigate('empresas'), className: "liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer" },
+                react_1.default.createElement("div", null,
+                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth" }, "Empresas Ativas"),
+                    react_1.default.createElement("div", { className: "text-2xl font-black text-slate-900 mt-2 tracking-tight" }, companies.length),
+                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-indigo-700 mt-1" }, "Base CRM cadastrada")),
+                react_1.default.createElement("div", { className: "mt-3 flex items-center gap-1.5" },
                     react_1.default.createElement("span", { className: "h-2 flex-1 rounded-full bg-indigo-500/75" }),
-                    react_1.default.createElement("span", { className: "h-2 w-6 min-[480px]:w-8 rounded-full bg-sky-400/75" }),
-                    react_1.default.createElement("span", { className: "h-2 w-4 min-[480px]:w-5 rounded-full bg-purple-400/75" }))),
-            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer" },
-                react_1.default.createElement("div", { className: "min-w-0 flex-1" },
-                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth block truncate" }, "Alertas & Retornos"),
-                    react_1.default.createElement("div", { className: "text-xl min-[480px]:text-2xl font-black text-indigo-700 mt-0.5 min-[480px]:mt-2 tracking-tight" }, financials.overdueCount + openReturnsCount),
-                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-600 mt-0.5 min-[480px]:mt-1" },
+                    react_1.default.createElement("span", { className: "h-2 w-8 rounded-full bg-sky-400/75" }),
+                    react_1.default.createElement("span", { className: "h-2 w-5 rounded-full bg-purple-400/75" }))),
+            react_1.default.createElement("div", { onClick: () => onNavigate('financeiro'), className: "liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer" },
+                react_1.default.createElement("div", null,
+                    react_1.default.createElement("span", { className: "text-xs font-bold text-slate-700 frosted-text-depth" }, "Alertas & Retornos"),
+                    react_1.default.createElement("div", { className: "text-2xl font-black text-indigo-700 mt-2 tracking-tight" }, financials.overdueCount + openReturnsCount),
+                    react_1.default.createElement("div", { className: "text-[11px] font-bold text-slate-600 mt-1" },
                         financials.overdueCount,
                         " vencido(s) \u2022 ",
                         openReturnsCount,
                         " ajuste(s)")),
-                react_1.default.createElement("div", { className: "shrink-0 min-[480px]:mt-3 flex items-center gap-1.5" },
+                react_1.default.createElement("div", { className: "mt-3 flex items-center gap-1.5" },
                     react_1.default.createElement("span", { className: "px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60" }, (0, financeEngine_1.formatBRL)(financials.overdueTotal))))),
         react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-5" },
             react_1.default.createElement("div", { className: "md:col-span-5 liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between relative overflow-hidden" },
                 react_1.default.createElement("div", { className: "flex items-start justify-between gap-3" },
                     react_1.default.createElement("div", null,
-                        react_1.default.createElement("span", { className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60 md:backdrop-blur-md" },
+                        react_1.default.createElement("span", { className: "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60 backdrop-blur-md" },
                             react_1.default.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" }),
                             "Opera\u00E7\u00E3o em Tempo Real"),
                         react_1.default.createElement("h2", { className: "text-2xl font-extrabold tracking-tight text-slate-900 mt-3 leading-snug frosted-text-depth" }, "Controle Industrial"),
@@ -5098,7 +5099,7 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                     react_1.default.createElement("div", { className: "w-10 h-10 rounded-full liquid-glass-pill group-hover:bg-indigo-600 text-slate-700 group-hover:text-indigo-700 flex items-center justify-center transition" },
                         react_1.default.createElement(lucide_react_1.ArrowUpRight, { className: "w-5 h-5" }))),
                 react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/60" },
-                    react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-indigo-500/10 border border-indigo-300/60 md:backdrop-blur-md" },
+                    react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-indigo-500/10 border border-indigo-300/60 backdrop-blur-md" },
                         react_1.default.createElement("div", { className: "flex items-center gap-1.5 text-[11px] font-bold text-indigo-700" },
                             react_1.default.createElement(lucide_react_1.AlertCircle, { className: "w-3.5 h-3.5" }),
                             react_1.default.createElement("span", null, "Vencidos")),
@@ -5106,7 +5107,7 @@ const BentoOverviewSection = ({ companies, orders, deliveries, returns, stock, f
                         react_1.default.createElement("span", { className: "text-[10px] font-semibold text-slate-600" },
                             financials.overdueCount,
                             " t\u00EDtulo(s)")),
-                    react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-amber-500/10 border border-amber-300/60 md:backdrop-blur-md" },
+                    react_1.default.createElement("div", { className: "p-3 rounded-2xl bg-amber-500/10 border border-amber-300/60 backdrop-blur-md" },
                         react_1.default.createElement("div", { className: "flex items-center gap-1.5 text-[11px] font-bold text-amber-800" },
                             react_1.default.createElement(lucide_react_1.FileWarning, { className: "w-3.5 h-3.5" }),
                             react_1.default.createElement("span", null, "Entregues s/ Nota")),
@@ -15498,21 +15499,21 @@ const App = () => {
         ? 'esteira'
         : activeSection;
     return (react_1.default.createElement(react_1.default.Fragment, null,
-        react_1.default.createElement("div", { className: "no-print min-h-[100dvh] w-full max-w-full overflow-x-clip overscroll-y-none text-slate-900 pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-24 relative selection:bg-indigo-500 selection:text-white" },
+        react_1.default.createElement("div", { className: "no-print min-h-[100dvh] w-full max-w-full overflow-x-clip overscroll-y-none text-slate-900 pb-0 md:pb-24 relative selection:bg-indigo-500 selection:text-white" },
             react_1.default.createElement("div", { className: "fixed inset-0 overflow-hidden pointer-events-none z-0", "aria-hidden": "true" },
                 react_1.default.createElement("div", { className: "blob blob-1" }),
                 react_1.default.createElement("div", { className: "blob blob-2" }),
                 react_1.default.createElement("div", { className: "blob blob-3" }),
                 react_1.default.createElement("div", { className: "blob blob-4" }),
                 react_1.default.createElement("div", { className: "blob blob-5" })),
-            react_1.default.createElement("div", { className: "max-w-[1720px] mx-auto flex gap-5 relative px-4 py-3 md:p-5 lg:p-7 min-w-0" },
+            react_1.default.createElement("div", { className: "max-w-[1720px] mx-auto flex gap-5 relative px-4 pt-0 pb-3 md:p-5 lg:p-7 min-w-0" },
                 react_1.default.createElement(HeaderBar_1.LiquidSidebar, { activeSection: effectiveSection, onSelectSection: handleSelectSection, tenantName: session.companyName, userRole: session.role, isSuperAdmin: Boolean(session.isSuperAdmin), userName: session.ownerName, onLogout: handleLogout, counts: counts }),
-                react_1.default.createElement("div", { className: "flex-1 flex flex-col gap-5 min-w-0" },
+                react_1.default.createElement("div", { className: "flex-1 flex flex-col gap-4 md:gap-5 min-w-0" },
                     react_1.default.createElement(HeaderBar_1.HeaderBar, { activeSection: effectiveSection, onSelectSection: handleSelectSection, searchQuery: searchQuery, onSearchChange: setSearchQuery, onOpenNewOrder: () => {
                             setEditingOrder(null);
                             setIsNewModalOpen(true);
                         }, tenantName: session.companyName, userRole: session.role, isSuperAdmin: Boolean(session.isSuperAdmin), userName: session.ownerName, realtimeStatus: realtimeStatus, onLogout: handleLogout, counts: counts }),
-                    react_1.default.createElement("main", { className: "flex-1 flex flex-col gap-5 min-w-0" },
+                    react_1.default.createElement("main", { className: "flex-1 flex flex-col gap-5 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-0" },
                         session.isSuperAdmin &&
                             unDismissedAlerts.length > 0 &&
                             effectiveSection !== 'configuracoes' && (react_1.default.createElement("div", { className: "rounded-[22px] bg-rose-500/15 border border-rose-500/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3" },
@@ -15601,7 +15602,7 @@ const App = () => {
                             }, onRestored: async () => {
                                 await hydrateFromSupabase(session);
                             } }))))),
-            toast && (react_1.default.createElement("div", { role: "status", className: `fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-20 right-4 sm:right-6 z-[75] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl liquid-glass ring-2 ${toast.variant === 'err'
+            toast && (react_1.default.createElement("div", { role: "status", className: `fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-20 right-4 sm:right-6 z-[75] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl liquid-glass ring-2 ${toast.variant === 'err'
                     ? 'ring-rose-500/70 text-rose-900'
                     : 'ring-indigo-400/50 text-slate-900'} text-xs font-bold shadow-2xl flex items-center gap-2.5` },
                 toast.variant === 'err' ? (react_1.default.createElement(lucide_react_1.AlertTriangle, { className: "w-4 h-4 text-rose-600 shrink-0" })) : (react_1.default.createElement(lucide_react_1.CheckCircle2, { className: "w-4 h-4 text-emerald-600 shrink-0" })),

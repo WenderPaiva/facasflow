@@ -99,34 +99,34 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
     <div className="space-y-4 md:space-y-5">
       {/* TOP KPI ROW: 6 LIQUID GLASS CARDS (iOS 26 Style) */}
       <section
-        className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-2.5 min-[480px]:gap-3 md:gap-4"
+        className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3 md:gap-4"
         data-purpose="kpi-metrics-row"
       >
         {/* KPI 1: Volume Total */}
         <div
           onClick={() => onNavigate('financeiro')}
-          className="liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer"
+          className="liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer"
         >
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-1.5">
-              <span className="text-xs font-bold text-slate-700 frosted-text-depth truncate">
+          <div>
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-xs font-bold text-slate-700 frosted-text-depth">
                 Volume Total
               </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-800 border border-emerald-300/60 shrink-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-800 border border-emerald-300/60 backdrop-blur-md">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 Live
               </span>
             </div>
-            <div className="text-lg min-[480px]:text-xl font-black text-slate-900 mt-0.5 min-[480px]:mt-2 tracking-tight">
+            <div className="text-xl font-black text-slate-900 mt-2 tracking-tight">
               {formatBRL(financials.totalVolume)}
             </div>
-            <div className="text-[11px] font-bold text-emerald-700 mt-0.5 min-[480px]:mt-1">
+            <div className="text-[11px] font-bold text-emerald-700 mt-1">
               {orders.length} OS registradas
             </div>
           </div>
-          <div className="w-20 h-9 shrink-0 min-[480px]:mt-3 min-[480px]:h-12 min-[480px]:w-full relative">
+          <div className="mt-3 h-12 w-full relative">
             <svg
-              className="w-full h-full overflow-visible"
+              className="w-full h-full overflow-visible drop-shadow-md"
               preserveAspectRatio="none"
               viewBox="0 0 180 50"
             >
@@ -159,20 +159,20 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         {/* KPI 2: A Receber 30/60d */}
         <div
           onClick={() => onNavigate('financeiro')}
-          className="liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer"
+          className="liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer"
         >
-          <div className="min-w-0 flex-1">
-            <span className="text-xs font-bold text-slate-700 frosted-text-depth block truncate">
+          <div>
+            <span className="text-xs font-bold text-slate-700 frosted-text-depth">
               A Receber 30/60d
             </span>
-            <div className="text-lg min-[480px]:text-xl font-black text-slate-900 mt-0.5 min-[480px]:mt-2 tracking-tight">
+            <div className="text-xl font-black text-slate-900 mt-2 tracking-tight">
               {formatBRL(financials.receivable30d)}
             </div>
-            <div className="text-[11px] font-bold text-emerald-700 mt-0.5 min-[480px]:mt-1">
+            <div className="text-[11px] font-bold text-emerald-700 mt-1">
               {financials.receivableCount} título(s) ativos
             </div>
           </div>
-          <div className="w-20 h-9 shrink-0 rounded-xl overflow-hidden min-[480px]:mt-3 min-[480px]:h-12 min-[480px]:w-auto min-[480px]:-mx-4 min-[480px]:-mb-4 min-[480px]:rounded-none">
+          <div className="mt-3 h-12 -mx-4 -mb-4 overflow-hidden">
             <svg
               className="w-full h-full"
               preserveAspectRatio="none"
@@ -202,21 +202,21 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         {/* KPI 3: Facas Ativas */}
         <div
           onClick={() => onNavigate('esteira')}
-          className="liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer"
+          className="liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer"
         >
-          <div className="min-w-0 flex-1">
-            <span className="text-xs font-bold text-slate-700 frosted-text-depth block truncate">
+          <div>
+            <span className="text-xs font-bold text-slate-700 frosted-text-depth">
               Facas na Bancada
             </span>
-            <div className="text-xl min-[480px]:text-2xl font-black text-slate-900 mt-0.5 min-[480px]:mt-2 tracking-tight">
+            <div className="text-2xl font-black text-slate-900 mt-2 tracking-tight">
               {activeProductionCount}
             </div>
-            <div className="text-[11px] font-bold text-indigo-700 mt-0.5 min-[480px]:mt-1">
+            <div className="text-[11px] font-bold text-indigo-700 mt-1">
               Em produção ativa
             </div>
           </div>
-          <div className="w-20 h-9 shrink-0 min-[480px]:mt-3 min-[480px]:h-12 min-[480px]:w-full flex items-center justify-center">
-            <svg className="w-full h-9 min-[480px]:h-10" viewBox="0 0 160 40">
+          <div className="mt-3 h-12 flex items-center justify-center">
+            <svg className="w-full h-10 drop-shadow-sm" viewBox="0 0 160 40">
               <g fill="#6366f1" opacity="0.8">
                 {[10, 28, 46, 64, 82, 100, 118, 136, 150].map((cx) =>
                   [8, 19, 30].map((cy) => (
@@ -231,20 +231,20 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         {/* KPI 4: Prontas / Expedição */}
         <div
           onClick={() => onNavigate('entregas')}
-          className="liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer"
+          className="liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer"
         >
-          <div className="min-w-0 flex-1">
-            <span className="text-xs font-bold text-slate-700 frosted-text-depth block truncate">
+          <div>
+            <span className="text-xs font-bold text-slate-700 frosted-text-depth">
               Prontas / Exped.
             </span>
-            <div className="text-xl min-[480px]:text-2xl font-black text-emerald-700 mt-0.5 min-[480px]:mt-2 tracking-tight">
+            <div className="text-2xl font-black text-emerald-700 mt-2 tracking-tight">
               {readyCount}
             </div>
-            <div className="text-[11px] font-bold text-slate-600 mt-0.5 min-[480px]:mt-1">
+            <div className="text-[11px] font-bold text-slate-600 mt-1">
               {deliveries.length} saída(s) logísticas
             </div>
           </div>
-          <div className="w-20 h-9 shrink-0 rounded-xl overflow-hidden min-[480px]:mt-3 min-[480px]:h-12 min-[480px]:w-auto min-[480px]:-mx-4 min-[480px]:-mb-4 min-[480px]:rounded-none">
+          <div className="mt-3 h-12 -mx-4 -mb-4 overflow-hidden">
             <svg
               className="w-full h-full"
               preserveAspectRatio="none"
@@ -274,43 +274,43 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         {/* KPI 5: Empresas CRM */}
         <div
           onClick={() => onNavigate('empresas')}
-          className="liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer"
+          className="liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer"
         >
-          <div className="min-w-0 flex-1">
-            <span className="text-xs font-bold text-slate-700 frosted-text-depth block truncate">
+          <div>
+            <span className="text-xs font-bold text-slate-700 frosted-text-depth">
               Empresas Ativas
             </span>
-            <div className="text-xl min-[480px]:text-2xl font-black text-slate-900 mt-0.5 min-[480px]:mt-2 tracking-tight">
+            <div className="text-2xl font-black text-slate-900 mt-2 tracking-tight">
               {companies.length}
             </div>
-            <div className="text-[11px] font-bold text-indigo-700 mt-0.5 min-[480px]:mt-1">
+            <div className="text-[11px] font-bold text-indigo-700 mt-1">
               Base CRM cadastrada
             </div>
           </div>
-          <div className="w-20 shrink-0 min-[480px]:mt-3 min-[480px]:w-full flex items-center gap-1.5">
+          <div className="mt-3 flex items-center gap-1.5">
             <span className="h-2 flex-1 rounded-full bg-indigo-500/75" />
-            <span className="h-2 w-6 min-[480px]:w-8 rounded-full bg-sky-400/75" />
-            <span className="h-2 w-4 min-[480px]:w-5 rounded-full bg-purple-400/75" />
+            <span className="h-2 w-8 rounded-full bg-sky-400/75" />
+            <span className="h-2 w-5 rounded-full bg-purple-400/75" />
           </div>
         </div>
 
         {/* KPI 6: Atenção / Vencidos & Retornos */}
         <div
           onClick={() => onNavigate('financeiro')}
-          className="liquid-glass rounded-[22px] min-[480px]:rounded-[26px] py-2.5 px-3.5 min-[480px]:p-4 flex flex-row items-center justify-between gap-3 min-[480px]:flex-col min-[480px]:items-stretch overflow-hidden group md:hover:-translate-y-1 cursor-pointer"
+          className="liquid-glass rounded-[26px] p-4 flex flex-col justify-between overflow-hidden group hover:-translate-y-1 cursor-pointer"
         >
-          <div className="min-w-0 flex-1">
-            <span className="text-xs font-bold text-slate-700 frosted-text-depth block truncate">
+          <div>
+            <span className="text-xs font-bold text-slate-700 frosted-text-depth">
               Alertas &amp; Retornos
             </span>
-            <div className="text-xl min-[480px]:text-2xl font-black text-indigo-700 mt-0.5 min-[480px]:mt-2 tracking-tight">
+            <div className="text-2xl font-black text-indigo-700 mt-2 tracking-tight">
               {financials.overdueCount + openReturnsCount}
             </div>
-            <div className="text-[11px] font-bold text-slate-600 mt-0.5 min-[480px]:mt-1">
+            <div className="text-[11px] font-bold text-slate-600 mt-1">
               {financials.overdueCount} vencido(s) • {openReturnsCount} ajuste(s)
             </div>
           </div>
-          <div className="shrink-0 min-[480px]:mt-3 flex items-center gap-1.5">
+          <div className="mt-3 flex items-center gap-1.5">
             <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60">
               {formatBRL(financials.overdueTotal)}
             </span>
@@ -324,7 +324,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
         <div className="md:col-span-5 liquid-glass rounded-[28px] p-4 md:p-6 flex flex-col justify-between relative overflow-hidden">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60 md:backdrop-blur-md">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60 backdrop-blur-md">
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
                 Operação em Tempo Real
               </span>
@@ -413,7 +413,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-5 pt-4 border-t border-white/60">
-            <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-300/60 md:backdrop-blur-md">
+            <div className="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-300/60 backdrop-blur-md">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-700">
                 <AlertCircle className="w-3.5 h-3.5" />
                 <span>Vencidos</span>
@@ -426,7 +426,7 @@ export const BentoOverviewSection: React.FC<BentoOverviewSectionProps> = ({
               </span>
             </div>
 
-            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-300/60 md:backdrop-blur-md">
+            <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-300/60 backdrop-blur-md">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-800">
                 <FileWarning className="w-3.5 h-3.5" />
                 <span>Entregues s/ Nota</span>

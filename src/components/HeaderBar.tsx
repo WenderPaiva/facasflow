@@ -457,7 +457,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   return (
     <>
       <header
-        className="sticky lg:static top-0 z-30 md:z-20 flex flex-col gap-0 md:gap-2.5 pt-[env(safe-area-inset-top)] lg:pt-0 pb-0 md:pb-2 lg:pb-0 -mx-4 px-4 md:-mx-5 md:px-5 lg:mx-0 lg:px-0 bg-white/95 md:bg-gradient-to-b md:from-white/55 md:to-transparent lg:bg-none md:backdrop-blur-md lg:backdrop-blur-none border-b border-slate-200/80 md:border-b-0 shadow-xs md:shadow-none min-w-0"
+        className="sticky lg:static top-0 z-30 md:z-20 flex flex-col gap-0 md:gap-2.5 pt-[calc(0.25rem+env(safe-area-inset-top))] lg:pt-0 pb-1 md:pb-2 lg:pb-0 -mx-4 px-4 md:-mx-5 md:px-5 lg:mx-0 lg:px-0 bg-transparent bg-gradient-to-b from-white/40 via-white/20 to-transparent md:from-white/30 md:via-white/15 md:to-transparent lg:bg-none backdrop-blur-md lg:backdrop-blur-none border-b-0 shadow-none min-w-0"
         data-purpose="top-navigation-bar"
       >
         {/* Mobile Compact Header (< 768px) */}
@@ -473,7 +473,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 <Menu className="w-5 h-5 stroke-[2.2]" />
               </button>
 
-              <h1 className="text-base font-extrabold text-slate-900 truncate min-w-0">
+              <h1 className="text-base font-extrabold text-slate-900 frosted-text-depth truncate min-w-0">
                 {currentSectionMeta.shortLabel}
               </h1>
             </div>
@@ -610,67 +610,69 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
       </header>
 
-      {/* Mobile Fixed Bottom Navigation Bar (< 768px) */}
-      <nav
-        aria-label="Navegação principal mobile"
-        className="fixed bottom-0 left-0 w-full z-40 md:hidden bg-white/95 border-t border-slate-200/80 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
-      >
-        <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
-          {mobileNavItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeSection === item.id;
-            return (
+      {/* Mobile Floating Liquid Glass Bottom Navigation Bar (< 768px) */}
+      <div className="fixed bottom-0 inset-x-0 z-50 md:hidden pointer-events-none px-3 pt-2 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+        <nav
+          aria-label="Navegação principal mobile"
+          className="pointer-events-auto liquid-glass-nav max-w-md mx-auto rounded-[26px] px-1.5 py-1.5"
+        >
+          <div className="grid grid-cols-5 gap-1">
+            {mobileNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectSection(item.id)}
+                  className={`min-h-[48px] min-w-[44px] w-full rounded-[20px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${
+                    isActive
+                      ? 'text-indigo-700 bg-white/70 shadow-sm border border-white/85'
+                      : 'text-slate-700 hover:text-slate-950'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate max-w-full leading-tight">
+                    {item.label}
+                  </span>
+                  {item.badge !== undefined && (
+                    <span
+                      className={`absolute top-1 right-2 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${
+                        item.alert
+                          ? 'bg-rose-600 text-white'
+                          : isActive
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-700 text-white'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+
+            {userRole === 'admin' && (
               <button
-                key={item.id}
                 type="button"
-                onClick={() => onSelectSection(item.id)}
-                className={`min-h-[48px] min-w-[44px] w-full rounded-2xl px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${
-                  isActive
-                    ? 'text-indigo-700 bg-indigo-500/15'
-                    : 'text-slate-600 hover:text-slate-900'
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Mais seções do menu"
+                className={`min-h-[48px] min-w-[44px] w-full rounded-[20px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${
+                  isMobileMoreActive || drawerOpen
+                    ? 'text-indigo-700 bg-white/70 shadow-sm border border-white/85'
+                    : 'text-slate-700 hover:text-slate-950'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate max-w-full leading-tight">
-                  {item.label}
-                </span>
-                {item.badge !== undefined && (
-                  <span
-                    className={`absolute top-1 right-2 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold leading-none ${
-                      item.alert
-                        ? 'bg-rose-600 text-white'
-                        : isActive
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-700 text-white'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
+                <MoreHorizontal className="w-4 h-4 shrink-0" />
+                <span className="truncate max-w-full leading-tight">Mais</span>
+                {(counts.openReturns > 0 || (counts.backupAlerts || 0) > 0) && (
+                  <span className="absolute top-1.5 right-3.5 w-2 h-2 rounded-full bg-rose-600" />
                 )}
               </button>
-            );
-          })}
-
-          {userRole === 'admin' && (
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Mais seções do menu"
-              className={`min-h-[48px] min-w-[44px] w-full rounded-2xl px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition active:scale-95 cursor-pointer relative ${
-                isMobileMoreActive || drawerOpen
-                  ? 'text-indigo-700 bg-indigo-500/15'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <MoreHorizontal className="w-4 h-4 shrink-0" />
-              <span className="truncate max-w-full leading-tight">Mais</span>
-              {(counts.openReturns > 0 || (counts.backupAlerts || 0) > 0) && (
-                <span className="absolute top-1.5 right-3.5 w-2 h-2 rounded-full bg-rose-600" />
-              )}
-            </button>
-          )}
-        </div>
-      </nav>
+            )}
+          </div>
+        </nav>
+      </div>
 
       {/* Mobile / Tablet Slide-out Drawer (< 1024px) */}
       {drawerOpen && (

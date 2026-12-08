@@ -2544,7 +2544,7 @@ export const App: React.FC = () => {
 
   return (
     <>
-      <div className="no-print min-h-[100dvh] w-full max-w-full overflow-x-clip overscroll-y-none text-slate-900 pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-24 relative selection:bg-indigo-500 selection:text-white">
+      <div className="no-print min-h-[100dvh] w-full max-w-full overflow-x-clip overscroll-y-none text-slate-900 pb-0 md:pb-24 relative selection:bg-indigo-500 selection:text-white">
         {/* Ambient Liquid Glass Morphing Blobs (clipped to prevent mobile overflow) */}
         <div
           className="fixed inset-0 overflow-hidden pointer-events-none z-0"
@@ -2558,7 +2558,7 @@ export const App: React.FC = () => {
         </div>
 
         {/* Dashboard Shell */}
-        <div className="max-w-[1720px] mx-auto flex gap-5 relative px-4 py-3 md:p-5 lg:p-7 min-w-0">
+        <div className="max-w-[1720px] mx-auto flex gap-5 relative px-4 pt-0 pb-3 md:p-5 lg:p-7 min-w-0">
           <LiquidSidebar
             activeSection={effectiveSection}
             onSelectSection={handleSelectSection}
@@ -2570,7 +2570,7 @@ export const App: React.FC = () => {
             counts={counts}
           />
 
-          <div className="flex-1 flex flex-col gap-5 min-w-0">
+          <div className="flex-1 flex flex-col gap-4 md:gap-5 min-w-0">
             <HeaderBar
               activeSection={effectiveSection}
               onSelectSection={handleSelectSection}
@@ -2590,7 +2590,7 @@ export const App: React.FC = () => {
             />
 
             {/* Main Content Container */}
-            <main className="flex-1 flex flex-col gap-5 min-w-0">
+            <main className="flex-1 flex flex-col gap-5 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-0">
               {/* Global Super Admin Alert Banner if a Backup Failure is Unresolved */}
               {session.isSuperAdmin &&
                 unDismissedAlerts.length > 0 &&
@@ -2888,7 +2888,7 @@ export const App: React.FC = () => {
         {toast && (
           <div
             role="status"
-            className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-20 right-4 sm:right-6 z-[75] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl liquid-glass ring-2 ${
+            className={`fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] md:bottom-20 right-4 sm:right-6 z-[75] max-w-[calc(100vw-2rem)] px-4 py-3 rounded-2xl liquid-glass ring-2 ${
               toast.variant === 'err'
                 ? 'ring-rose-500/70 text-rose-900'
                 : 'ring-indigo-400/50 text-slate-900'
