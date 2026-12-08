@@ -457,7 +457,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   return (
     <>
       <header
-        className="sticky lg:static top-0 z-30 md:z-20 flex flex-col gap-0 md:gap-2.5 pt-[env(safe-area-inset-top)] lg:pt-0 pb-0 md:pb-2 lg:pb-0 -mx-4 px-4 md:-mx-5 md:px-5 lg:mx-0 lg:px-0 bg-white/75 md:bg-gradient-to-b md:from-white/55 md:to-transparent lg:bg-none backdrop-blur-xl md:backdrop-blur-md lg:backdrop-blur-none border-b border-white/75 md:border-b-0 shadow-xs md:shadow-none min-w-0"
+        className="sticky lg:static top-0 z-30 md:z-20 flex flex-col gap-0 md:gap-2.5 pt-[env(safe-area-inset-top)] lg:pt-0 pb-0 md:pb-2 lg:pb-0 -mx-4 px-4 md:-mx-5 md:px-5 lg:mx-0 lg:px-0 bg-white/95 md:bg-gradient-to-b md:from-white/55 md:to-transparent lg:bg-none md:backdrop-blur-md lg:backdrop-blur-none border-b border-slate-200/80 md:border-b-0 shadow-xs md:shadow-none min-w-0"
         data-purpose="top-navigation-bar"
       >
         {/* Mobile Compact Header (< 768px) */}
@@ -613,7 +613,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       {/* Mobile Fixed Bottom Navigation Bar (< 768px) */}
       <nav
         aria-label="Navegação principal mobile"
-        className="fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/85 backdrop-blur-xl border-t border-white/80 shadow-[0_-8px_28px_rgba(15,23,42,0.10)] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
+        className="fixed bottom-0 left-0 w-full z-40 md:hidden bg-white/95 border-t border-slate-200/80 shadow-[0_-6px_20px_rgba(15,23,42,0.08)] px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
       >
         <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
           {mobileNavItems.map((item) => {

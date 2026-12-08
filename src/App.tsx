@@ -2544,7 +2544,7 @@ export const App: React.FC = () => {
 
   return (
     <>
-      <div className="no-print min-h-[100dvh] w-full max-w-full overflow-x-clip text-slate-900 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-24 relative selection:bg-indigo-500 selection:text-white">
+      <div className="no-print min-h-[100dvh] w-full max-w-full overflow-x-clip overscroll-y-none text-slate-900 pb-[calc(88px+env(safe-area-inset-bottom))] md:pb-24 relative selection:bg-indigo-500 selection:text-white">
         {/* Ambient Liquid Glass Morphing Blobs (clipped to prevent mobile overflow) */}
         <div
           className="fixed inset-0 overflow-hidden pointer-events-none z-0"

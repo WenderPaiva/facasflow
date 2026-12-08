@@ -1,0 +1,20 @@
+{
+  "name": "FacasFlow — Gestão Industrial",
+  "short_name": "FacasFlow",
+  "description": "Sistema Industrial de Ordens de Serviço e Gestão Financeira para Facaria de Corte e Vinco",
+  "start_url": "/facasflow/",
+  "scope": "/facasflow/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#dbeafe",
+  "theme_color": "#4f46e5",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

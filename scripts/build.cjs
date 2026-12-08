@@ -166,20 +166,28 @@ __require('.', './main');
     'src="./facasflow.bundle.js"'
   );
   // Caminho absoluto no fallback para funcionar em qualquer profundidade de rota
-  const dist404Html = rootHtml.replace(
-    'src="./dist/facasflow.bundle.js"',
-    `src="${PAGES_BASE}facasflow.bundle.js"`
-  );
+  const dist404Html = rootHtml
+    .replace('src="./dist/facasflow.bundle.js"', `src="${PAGES_BASE}facasflow.bundle.js"`)
+    .replace('href="./manifest.json"', `href="${PAGES_BASE}manifest.json"`)
+    .replaceAll('href="./icon.svg"', `href="${PAGES_BASE}icon.svg"`);
   // Fallback na raiz do repositório (GitHub Pages publicando a branch main / root)
-  const root404Html = rootHtml.replace(
-    'src="./dist/facasflow.bundle.js"',
-    `src="${PAGES_BASE}dist/facasflow.bundle.js"`
-  );
+  const root404Html = rootHtml
+    .replace('src="./dist/facasflow.bundle.js"', `src="${PAGES_BASE}dist/facasflow.bundle.js"`)
+    .replace('href="./manifest.json"', `href="${PAGES_BASE}manifest.json"`)
+    .replaceAll('href="./icon.svg"', `href="${PAGES_BASE}icon.svg"`);
 
   fs.writeFileSync(path.join(DIST_DIR, 'index.html'), distHtml, 'utf8');
   fs.writeFileSync(path.join(DIST_DIR, '404.html'), dist404Html, 'utf8');
   fs.writeFileSync(path.join(ROOT, '404.html'), root404Html, 'utf8');
   fs.writeFileSync(path.join(DIST_DIR, '.nojekyll'), '', 'utf8');
+
+  // Copy PWA manifest and icon into dist/
+  for (const pwaAsset of ['manifest.json', 'icon.svg']) {
+    const srcAsset = path.join(ROOT, pwaAsset);
+    if (fs.existsSync(srcAsset)) {
+      fs.copyFileSync(srcAsset, path.join(DIST_DIR, pwaAsset));
+    }
+  }
 
   // Remove any legacy dist/admin.* artifacts
   for (const entry of fs.readdirSync(DIST_DIR)) {
