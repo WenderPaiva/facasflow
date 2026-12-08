@@ -1,6 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
+  ChevronDown,
   Edit3,
   Layers,
   Loader2,
@@ -23,6 +24,8 @@ interface CompaniesCrmSectionProps {
   companies: Company[];
   orders: DieOrder[];
   selectedCompanyId: string | null;
+  searchQuery?: string;
+  totalCompaniesCount?: number;
   onSelectCompany: (id: string) => void;
   onAddCompany: (company: Omit<Company, 'id'>) => Promise<boolean> | boolean;
   onUpdateCompany?: (
@@ -43,6 +46,8 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
   companies,
   orders,
   selectedCompanyId,
+  searchQuery = '',
+  totalCompaniesCount,
   onSelectCompany,
   onAddCompany,
   onUpdateCompany,
@@ -52,8 +57,23 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
   const activeCompany =
     companies.find((c) => c.id === selectedCompanyId) || companies[0] || null;
 
+  const hasSearchQuery = Boolean(searchQuery && searchQuery.trim().length > 0);
+  const totalCount = totalCompaniesCount ?? companies.length;
+
+  const [isCompaniesOpen, setIsCompaniesOpen] = useState(false);
+  const prevHasSearchRef = useRef(false);
+
+  useEffect(() => {
+    if (hasSearchQuery && !prevHasSearchRef.current) {
+      setIsCompaniesOpen(true);
+    } else if (!hasSearchQuery && prevHasSearchRef.current) {
+      setIsCompaniesOpen(false);
+    }
+    prevHasSearchRef.current = hasSearchQuery;
+  }, [hasSearchQuery]);
+
   const [showNewCompanyForm, setShowNewCompanyForm] = useState(
-    companies.length === 0
+    totalCount === 0 && !hasSearchQuery
   );
   const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null);
   const [newCorpName, setNewCorpName] = useState('');
@@ -300,8 +320,8 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
         </form>
       )}
 
-      {/* Main Split Bento Layout */}
-      {companies.length === 0 ? (
+      {/* Subseção Colapsável "Empresas" + Ficha de Ferramental */}
+      {totalCount === 0 && !hasSearchQuery ? (
         <div className="liquid-glass rounded-[28px] p-10 border-dashed text-center space-y-2">
           <Building2 className="w-8 h-8 text-indigo-600 mx-auto" />
           <h3 className="text-sm font-extrabold text-slate-900">
@@ -312,111 +332,161 @@ export const CompaniesCrmSection: React.FC<CompaniesCrmSectionProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* LEFT COLUMN: LISTA DE EMPRESAS (5 Cols) */}
-          <div className="lg:col-span-5 space-y-3">
-            {companies.map((comp) => {
-              const linked = ordersByCompanyId.get(comp.id) || [];
-              const sumVal = linked.reduce((acc, o) => acc + (o.amount || 0), 0);
-              const isSelected = activeCompany?.id === comp.id;
-              const isDeletingThis = deletingKey === `comp:${comp.id}`;
-
-              return (
-                <div
-                  key={comp.id}
-                  onClick={() => onSelectCompany(comp.id)}
-                  className={`liquid-glass rounded-[26px] p-5 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'ring-2 ring-indigo-500/70 bg-white/45'
-                      : 'hover:bg-white/35'
+        <div className="space-y-5">
+          {/* Pill / Drawer Gatilho + Accordion (inicia recolhido por padrão) */}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCompaniesOpen((prev) => !prev)}
+                aria-expanded={isCompaniesOpen}
+                className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+                  isCompaniesOpen
+                    ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-md border border-white/40'
+                    : 'liquid-glass-pill text-slate-700 hover:bg-white/70'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                <span>Empresas</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    isCompaniesOpen
+                      ? 'bg-white/25 text-white'
+                      : 'bg-white/65 text-slate-800 border border-white/80'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div
-                        className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
-                          isSelected
-                            ? 'bg-gradient-to-br from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
-                            : 'bg-white/65 text-indigo-600 border-white/80'
-                        }`}
-                      >
-                        <Building2 className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-extrabold text-slate-900 leading-snug">
-                          {comp.corporateName}
-                        </h3>
-                        <p className="text-xs font-mono text-slate-600 mt-0.5">
-                          CNPJ: {comp.cnpj}
-                        </p>
-                        {comp.city && (
-                          <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                            <MapPin className="w-3 h-3 text-indigo-500 shrink-0" />
-                            <span>{comp.city}</span>
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                  {companies.length}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                    isCompaniesOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-300/60 text-xs font-bold text-indigo-800">
-                        {linked.length} {linked.length === 1 ? 'faca' : 'facas'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditCompanyForm(comp);
-                        }}
-                        className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
-                        title="Editar empresa"
-                        aria-label="Editar empresa"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(deletingKey)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleDeleteComp(comp.id);
-                        }}
-                        className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
-                        title="Excluir empresa e facas vinculadas"
-                        aria-label="Excluir empresa"
-                      >
-                        {isDeletingThis ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" />
-                        ) : (
-                          <Trash2 className="w-3.5 h-3.5" />
-                        )}
-                      </button>
+            <div
+              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                isCompaniesOpen
+                  ? 'grid-rows-[1fr] opacity-100'
+                  : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="pt-1 pb-1">
+                  {companies.length === 0 ? (
+                    <div className="liquid-glass rounded-[24px] p-6 text-center text-xs font-medium text-slate-600">
+                      Nenhuma empresa encontrada para &quot;{searchQuery.trim()}&quot;.
                     </div>
-                  </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                      {companies.map((comp) => {
+                        const linked = ordersByCompanyId.get(comp.id) || [];
+                        const sumVal = linked.reduce((acc, o) => acc + (o.amount || 0), 0);
+                        const isSelected = activeCompany?.id === comp.id;
+                        const isDeletingThis = deletingKey === `comp:${comp.id}`;
 
-                  <div className="mt-4 pt-3 border-t border-white/55 flex items-center justify-between text-xs text-slate-700">
-                    <div className="flex items-center gap-3">
-                      <span className="flex items-center gap-1 font-medium">
-                        <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                        {comp.phone}
-                      </span>
-                      <span className="hidden sm:flex items-center gap-1 font-medium">
-                        <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
-                        {comp.contactName}
-                      </span>
+                        return (
+                          <div
+                            key={comp.id}
+                            onClick={() => onSelectCompany(comp.id)}
+                            className={`liquid-glass rounded-[26px] p-5 transition-all cursor-pointer ${
+                              isSelected
+                                ? 'ring-2 ring-indigo-500/70 bg-white/45'
+                                : 'hover:bg-white/35'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-3">
+                                <div
+                                  className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${
+                                    isSelected
+                                      ? 'bg-gradient-to-br from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
+                                      : 'bg-white/65 text-indigo-600 border-white/80'
+                                  }`}
+                                >
+                                  <Building2 className="w-5 h-5" />
+                                </div>
+                                <div>
+                                  <h3 className="text-sm font-extrabold text-slate-900 leading-snug">
+                                    {comp.corporateName}
+                                  </h3>
+                                  <p className="text-xs font-mono text-slate-600 mt-0.5">
+                                    CNPJ: {comp.cnpj}
+                                  </p>
+                                  {comp.city && (
+                                    <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                                      <MapPin className="w-3 h-3 text-indigo-500 shrink-0" />
+                                      <span>{comp.city}</span>
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-300/60 text-xs font-bold text-indigo-800">
+                                  {linked.length} {linked.length === 1 ? 'faca' : 'facas'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openEditCompanyForm(comp);
+                                  }}
+                                  className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                                  title="Editar empresa"
+                                  aria-label="Editar empresa"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={Boolean(deletingKey)}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleDeleteComp(comp.id);
+                                  }}
+                                  className="btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0"
+                                  title="Excluir empresa e facas vinculadas"
+                                  aria-label="Excluir empresa"
+                                >
+                                  {isDeletingThis ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" />
+                                  ) : (
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="mt-4 pt-3 border-t border-white/55 flex items-center justify-between text-xs text-slate-700">
+                              <div className="flex items-center gap-3">
+                                <span className="flex items-center gap-1 font-medium">
+                                  <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                                  {comp.phone}
+                                </span>
+                                <span className="hidden sm:flex items-center gap-1 font-medium">
+                                  <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
+                                  {comp.contactName}
+                                </span>
+                              </div>
+                              <span className="font-mono font-extrabold text-slate-900">
+                                {formatBRL(sumVal)}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <span className="font-mono font-extrabold text-slate-900">
-                      {formatBRL(sumVal)}
-                    </span>
-                  </div>
+                  )}
                 </div>
-              );
-            })}
+              </div>
+            </div>
           </div>
 
-          {/* RIGHT COLUMN: DETALHES DA EMPRESA (7 Cols) */}
+          {/* FICHA DE DETALHES DA EMPRESA */}
           {activeCompany && (
-            <div className="lg:col-span-7 liquid-glass rounded-[28px] p-6 space-y-6">
+            <div className="liquid-glass rounded-[28px] p-6 space-y-6">
               {/* Company Detail Header */}
               <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-white/60">
                 <div>

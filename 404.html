@@ -292,9 +292,62 @@
         table-layout: fixed;
       }
 
+      /* Prévia em tela A4 Paisagem (2 notinhas A5 lado a lado) */
+      .pedido-a4-screen-frame {
+        position: relative;
+        width: 100%;
+        max-width: 297mm;
+        margin-left: auto;
+        margin-right: auto;
+        padding: 14px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        box-shadow: 0 18px 40px -16px rgba(15, 23, 42, 0.25), 0 4px 12px rgba(15, 23, 42, 0.08);
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        box-sizing: border-box;
+      }
+
+      .pedido-a4-screen-frame::after {
+        content: '';
+        position: absolute;
+        top: 10px;
+        bottom: 10px;
+        left: 50%;
+        transform: translateX(-0.5px);
+        border-right: 1px dashed #cbd5e1;
+        pointer-events: none;
+      }
+
+      .pedido-a4-screen-slot {
+        container-type: inline-size;
+        width: 100%;
+        min-width: 0;
+      }
+
+      .pedido-a4-screen-slot .pedido-a5-doc {
+        --u: calc(100cqw / 148);
+        width: 100%;
+        height: calc(210 * var(--u));
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      @media (max-width: 767px) {
+        .pedido-a4-screen-frame {
+          grid-template-columns: 1fr;
+        }
+        .pedido-a4-screen-frame::after {
+          display: none;
+        }
+      }
+
       @page {
-        size: A5 portrait;
-        margin: 0;
+        size: A4 landscape;
+        margin: 5mm;
       }
 
       @media print {
@@ -303,7 +356,7 @@
           padding: 0 !important;
           background: #ffffff !important;
           color: #18181b !important;
-          width: 148mm !important;
+          width: 100% !important;
           height: auto !important;
           overflow: visible !important;
           -webkit-print-color-adjust: exact !important;
@@ -317,13 +370,16 @@
 
         .print-only-container {
           display: block !important;
-          width: 148mm !important;
           margin: 0 !important;
           padding: 0 !important;
           background: #ffffff !important;
         }
 
-        .pedido-a5-doc.pedido-a5-print {
+        .print-only-container.print-layout-a5-single {
+          width: 148mm !important;
+        }
+
+        .print-layout-a5-single .pedido-a5-doc.pedido-a5-print {
           --u: 1mm !important;
           width: 148mm !important;
           height: 210mm !important;
@@ -341,9 +397,78 @@
           break-after: page !important;
         }
 
-        .pedido-a5-doc.pedido-a5-print:last-child {
+        .print-layout-a5-single .pedido-a5-doc.pedido-a5-print:last-child {
           page-break-after: auto !important;
           break-after: auto !important;
+        }
+
+        .print-only-container.print-layout-a4-dual {
+          width: 100% !important;
+        }
+
+        .print-a4-sheet {
+          position: relative !important;
+          display: grid !important;
+          grid-template-columns: 1fr 1fr !important;
+          column-gap: 8mm !important;
+          align-items: center !important;
+          justify-items: center !important;
+          width: 100% !important;
+          max-width: 287mm !important;
+          height: 199mm !important;
+          margin: 0 auto !important;
+          padding: 0 !important;
+          background: #ffffff !important;
+          overflow: hidden !important;
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
+          break-after: page !important;
+          page-break-after: always !important;
+        }
+
+        .print-a4-sheet:last-child {
+          break-after: auto !important;
+          page-break-after: auto !important;
+        }
+
+        .print-a4-sheet::after {
+          content: '' !important;
+          position: absolute !important;
+          top: 0 !important;
+          bottom: 0 !important;
+          left: 50% !important;
+          transform: translateX(-0.5px) !important;
+          border-right: 1px dashed #cbd5e1 !important;
+          pointer-events: none !important;
+        }
+
+        .print-a4-slot {
+          width: 100% !important;
+          height: 100% !important;
+          display: flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          overflow: hidden !important;
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
+        }
+
+        .print-layout-a4-dual .pedido-a5-doc.pedido-a5-print {
+          --u: 0.94mm !important;
+          width: calc(148 * 0.94mm) !important;
+          height: calc(210 * 0.94mm) !important;
+          padding: calc(2.4 * 0.94mm) !important;
+          margin: 0 !important;
+          border: none !important;
+          border-radius: 0 !important;
+          box-shadow: none !important;
+          background: #ffffff !important;
+          color: #18181b !important;
+          overflow: hidden !important;
+          break-inside: avoid !important;
+          page-break-inside: avoid !important;
+          break-after: auto !important;
+          page-break-after: auto !important;
         }
       }
     </style>

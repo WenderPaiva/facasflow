@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowLeftRight,
   Check,
+  Columns2,
+  Copy,
   Edit3,
   Eye,
   FileText,
@@ -10,7 +13,9 @@ import {
   Printer,
   RotateCcw,
   Settings2,
+  Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   Company,
@@ -970,6 +975,15 @@ export const PedidoA5Sheet: React.FC<PedidoA5SheetProps> = ({
   return <div className="pedido-a5-screen-frame">{sheetBody}</div>;
 };
 
+export type PedidoPrintMode = 'a4_dual_copy' | 'a4_dual_pair' | 'a5_single';
+
+export interface PedidoPrintJob {
+  mode: PedidoPrintMode;
+  primaryNote: NoteRecord;
+  secondaryNote?: NoteRecord | null;
+  emitter: PedidoEmitterProfile;
+}
+
 interface NotesSectionProps {
   notas: NoteRecord[];
   companies: Company[];
@@ -984,10 +998,8 @@ interface NotesSectionProps {
   ) => Promise<NoteRecord | null>;
   onMarkNotePrinted: (id: string) => void;
   onDeleteNote: (id: string) => void;
-  onTriggerPrint: (note: NoteRecord, emitter: PedidoEmitterProfile) => void;
-  onSyncPrintPreview?: (
-    job: { note: NoteRecord; emitter: PedidoEmitterProfile } | null
-  ) => void;
+  onTriggerPrint: (job: PedidoPrintJob) => void;
+  onSyncPrintPreview?: (job: PedidoPrintJob | null) => void;
 }
 
 export const NotesSection: React.FC<NotesSectionProps> = ({
@@ -1006,6 +1018,9 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
   const [viewMode, setViewMode] = useState<'list' | 'form' | 'preview'>('list');
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [previewNoteId, setPreviewNoteId] = useState<string | null>(null);
+  const [printMode, setPrintMode] = useState<PedidoPrintMode>('a4_dual_copy');
+  const [pairedNoteId, setPairedNoteId] = useState<string>('');
+  const [selectedDualIds, setSelectedDualIds] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
   // Emitter header profile (defaults to QUALIFACAS official profile)
@@ -1385,6 +1400,62 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
   }, [notas, globalSearchQuery]);
 
   const previewNote = notas.find((n) => n.id === previewNoteId) || null;
+  const availableSecondaryNotes = useMemo(
+    () => (previewNote ? notas.filter((n) => n.id !== previewNote.id) : []),
+    [notas, previewNote]
+  );
+  const pairedNote = useMemo(() => {
+    if (!previewNote) return null;
+    return (
+      availableSecondaryNotes.find((n) => n.id === pairedNoteId) ||
+      availableSecondaryNotes[0] ||
+      null
+    );
+  }, [previewNote, availableSecondaryNotes, pairedNoteId]);
+
+  const selectedDualNotes = useMemo(
+    () =>
+      selectedDualIds
+        .map((id) => notas.find((n) => n.id === id))
+        .filter((n): n is NoteRecord => Boolean(n)),
+    [selectedDualIds, notas]
+  );
+
+  const toggleSelectForDualPrint = (noteId: string) => {
+    setSelectedDualIds((prev) => {
+      if (prev.includes(noteId)) {
+        return prev.filter((id) => id !== noteId);
+      }
+      if (prev.length >= 2) {
+        return [prev[1], noteId];
+      }
+      return [...prev, noteId];
+    });
+  };
+
+  const triggerPrintJob = (job: PedidoPrintJob) => {
+    if (job.primaryNote.id !== '__draft__' && job.primaryNote.status === 'emitida') {
+      onMarkNotePrinted(job.primaryNote.id);
+    }
+    if (
+      job.secondaryNote &&
+      job.secondaryNote.id !== job.primaryNote.id &&
+      job.secondaryNote.id !== '__draft__' &&
+      job.secondaryNote.status === 'emitida'
+    ) {
+      onMarkNotePrinted(job.secondaryNote.id);
+    }
+    onTriggerPrint(job);
+  };
+
+  useEffect(() => {
+    const validIds = new Set(notas.map((n) => n.id));
+    setSelectedDualIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+    setPairedNoteId((prev) => (prev && !validIds.has(prev) ? '' : prev));
+  }, [notas]);
 
   useEffect(() => {
     if (!editingId) {
@@ -1403,11 +1474,22 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
   useEffect(() => {
     if (!onSyncPrintPreview) return;
     if (viewMode === 'preview' && previewNote) {
-      onSyncPrintPreview({ note: previewNote, emitter });
+      const effectiveMode: PedidoPrintMode =
+        printMode === 'a4_dual_pair' && !pairedNote ? 'a4_dual_copy' : printMode;
+      onSyncPrintPreview({
+        mode: effectiveMode,
+        primaryNote: previewNote,
+        secondaryNote: effectiveMode === 'a4_dual_pair' ? pairedNote : null,
+        emitter,
+      });
     } else if (viewMode === 'form') {
-      onSyncPrintPreview({ note: liveDraftNote, emitter });
+      onSyncPrintPreview({
+        mode: 'a4_dual_copy',
+        primaryNote: liveDraftNote,
+        emitter,
+      });
     }
-  }, [viewMode, previewNote, liveDraftNote, emitter, onSyncPrintPreview]);
+  }, [viewMode, previewNote, pairedNote, printMode, liveDraftNote, emitter, onSyncPrintPreview]);
 
   const inputClass =
     'liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-2xl text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition';
@@ -1420,11 +1502,10 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-lg font-extrabold text-slate-900 tracking-tight frosted-text-depth">
-                Notas e Pedidos (A5)
+                Notas e Pedidos (A4 Dupla / A5)
               </h2>
               <p className="text-xs font-medium text-slate-700">
-                Pedido imprimível em A5 retrato (148×210 mm), 15 linhas,
-                preenchimento direto da OS e soma automática.
+                Imprima 2 notinhas A5 lado a lado em 1 folha A4 Paisagem (2 vias da mesma nota ou 2 pedidos diferentes) ou em A5 individual.
               </p>
             </div>
 
@@ -1604,6 +1685,108 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
             </div>
           )}
 
+          {selectedDualNotes.length > 0 && (
+            <div className="liquid-glass rounded-[24px] p-4 ring-2 ring-indigo-400/45 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-2xl bg-indigo-500/15 border border-indigo-300/60 text-indigo-700 flex items-center justify-center shrink-0">
+                  <Columns2 className="w-4 h-4" />
+                </div>
+                <div className="text-xs min-w-0">
+                  {selectedDualNotes.length === 1 ? (
+                    <>
+                      <strong className="text-slate-900 block">
+                        1 nota selecionada (Nº {formatPedidoNumber(selectedDualNotes[0].numero)})
+                      </strong>
+                      <span className="text-slate-600">
+                        Marque outra nota na lista para imprimir 2 notas diferentes na mesma folha A4 Paisagem.
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-slate-900 block">
+                        Folha A4 Paisagem: Esquerda Nº {formatPedidoNumber(selectedDualNotes[0].numero)} • Direita Nº {formatPedidoNumber(selectedDualNotes[1].numero)}
+                      </strong>
+                      <span className="text-slate-600">
+                        {selectedDualNotes[0].clienteNome} | {selectedDualNotes[1].clienteNome}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {selectedDualNotes.length === 1 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerPrintJob({
+                        mode: 'a4_dual_copy',
+                        primaryNote: selectedDualNotes[0],
+                        emitter,
+                      })
+                    }
+                    className="min-h-[40px] px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>2 Vias desta nota (A4)</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedDualIds((prev) =>
+                          prev.length === 2 ? [prev[1], prev[0]] : prev
+                        )
+                      }
+                      className="liquid-glass-pill min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Inverter Lados</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewNoteId(selectedDualNotes[0].id);
+                        setPairedNoteId(selectedDualNotes[1].id);
+                        setPrintMode('a4_dual_pair');
+                        setViewMode('preview');
+                      }}
+                      className="liquid-glass-pill min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Visualizar A4</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        triggerPrintJob({
+                          mode: 'a4_dual_pair',
+                          primaryNote: selectedDualNotes[0],
+                          secondaryNote: selectedDualNotes[1],
+                          emitter,
+                        })
+                      }
+                      className="min-h-[40px] px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Imprimir 2 Notas (A4)</span>
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedDualIds([])}
+                  className="liquid-glass-pill min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Limpar</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="liquid-glass rounded-[28px] overflow-hidden min-w-0">
             {/* Mobile Labeled Cards (< 768px) */}
             <div className="md:hidden divide-y divide-white/55">
@@ -1627,26 +1810,46 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
               ) : (
                 filteredNotas.map((note) => {
                   const stMeta = NOTE_STATUS_META[note.status];
+                  const pairIdx = selectedDualIds.indexOf(note.id);
+                  const isPairSelected = pairIdx !== -1;
                   return (
                     <div
                       key={note.id}
-                      className="p-4 space-y-2.5 text-xs min-w-0"
+                      className={`p-4 space-y-2.5 text-xs min-w-0 ${
+                        isPairSelected ? 'bg-indigo-500/5' : ''
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-2 min-w-0">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-extrabold text-rose-700">
-                              PEDIDO {formatPedidoNumber(note.numero)}
-                            </span>
-                            {note.osId && (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60">
-                                {note.osId}
+                        <div className="min-w-0 flex items-start gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleSelectForDualPrint(note.id)}
+                            aria-pressed={isPairSelected}
+                            aria-label="Selecionar para folha A4 dupla"
+                            title="Selecionar para combinar 2 notas na folha A4 Paisagem"
+                            className={`btn-compact mt-0.5 min-w-[26px] h-[26px] px-1.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-pointer shrink-0 ${
+                              isPairSelected
+                                ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
+                                : 'bg-white/75 text-slate-500 border-white/90 hover:border-indigo-400'
+                            }`}
+                          >
+                            {isPairSelected ? (pairIdx === 0 ? 'Esq.' : 'Dir.') : <Check className="w-3 h-3 opacity-35" />}
+                          </button>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-extrabold text-rose-700">
+                                PEDIDO {formatPedidoNumber(note.numero)}
                               </span>
-                            )}
+                              {note.osId && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60">
+                                  {note.osId}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-bold text-slate-900 break-words block mt-0.5">
+                              {note.clienteNome}
+                            </span>
                           </div>
-                          <span className="font-bold text-slate-900 break-words block mt-0.5">
-                            {note.clienteNome}
-                          </span>
                         </div>
                         <span className="font-mono font-black text-base text-slate-900 shrink-0">
                           {formatBRL(note.total)}
@@ -1711,16 +1914,18 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (note.status === 'emitida') {
-                              onMarkNotePrinted(note.id);
-                            }
-                            onTriggerPrint(note, emitter);
-                          }}
+                          onClick={() =>
+                            triggerPrintJob({
+                              mode: 'a4_dual_copy',
+                              primaryNote: note,
+                              emitter,
+                            })
+                          }
+                          title="Imprimir 2 vias lado a lado em 1 folha A4 Paisagem"
                           className="min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Printer className="w-4 h-4" />
-                          <span>Imprimir A5</span>
+                          <span>2 Vias A4</span>
                         </button>
                         <button
                           type="button"
@@ -1749,6 +1954,9 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30">
+                    <th className="py-3.5 pl-4 pr-2 font-extrabold w-16 text-center">
+                      A4 Dupla
+                    </th>
                     <th className="py-3.5 px-5 font-extrabold">Pedido</th>
                     <th className="py-3.5 px-4 font-extrabold">Cliente</th>
                     <th className="py-3.5 px-4 font-extrabold">
@@ -1767,7 +1975,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                   {filteredNotas.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={6}
+                        colSpan={7}
                         className="py-12 px-6 text-center space-y-3"
                       >
                         <p className="font-medium text-slate-600">
@@ -1790,11 +1998,39 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                   ) : (
                     filteredNotas.map((note) => {
                       const stMeta = NOTE_STATUS_META[note.status];
+                      const pairIdx = selectedDualIds.indexOf(note.id);
+                      const isPairSelected = pairIdx !== -1;
                       return (
                         <tr
                           key={note.id}
-                          className="hover:bg-white/35 transition-colors"
+                          className={`hover:bg-white/35 transition-colors ${
+                            isPairSelected ? 'bg-indigo-500/5' : ''
+                          }`}
                         >
+                          <td className="py-4 pl-4 pr-2 text-center whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => toggleSelectForDualPrint(note.id)}
+                              aria-pressed={isPairSelected}
+                              aria-label="Selecionar para folha A4 dupla"
+                              title="Selecionar para imprimir 2 notas diferentes em 1 folha A4 Paisagem"
+                              className={`btn-compact min-w-[28px] h-[28px] px-1.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-pointer ${
+                                isPairSelected
+                                  ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
+                                  : 'bg-white/75 text-slate-500 border-white/90 hover:border-indigo-400'
+                              }`}
+                            >
+                              {isPairSelected ? (
+                                pairIdx === 0 ? (
+                                  'Esq.'
+                                ) : (
+                                  'Dir.'
+                                )
+                              ) : (
+                                <Check className="w-3 h-3 opacity-35" />
+                              )}
+                            </button>
+                          </td>
                           <td className="py-4 px-5 whitespace-nowrap">
                             <span className="font-mono font-extrabold text-rose-700 block">
                               Nº {formatPedidoNumber(note.numero)}
@@ -1856,16 +2092,18 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (note.status === 'emitida') {
-                                    onMarkNotePrinted(note.id);
-                                  }
-                                  onTriggerPrint(note, emitter);
-                                }}
+                                onClick={() =>
+                                  triggerPrintJob({
+                                    mode: 'a4_dual_copy',
+                                    primaryNote: note,
+                                    emitter,
+                                  })
+                                }
+                                title="Imprimir 2 vias lado a lado em 1 folha A4 Paisagem"
                                 className="min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1 cursor-pointer"
                               >
                                 <Printer className="w-3.5 h-3.5" />
-                                <span>Imprimir A5</span>
+                                <span>2 Vias A4</span>
                               </button>
                               <button
                                 type="button"
@@ -2261,7 +2499,13 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => onTriggerPrint(liveDraftNote, emitter)}
+                      onClick={() =>
+                        onTriggerPrint({
+                          mode: 'a4_dual_copy',
+                          primaryNote: liveDraftNote,
+                          emitter,
+                        })
+                      }
                       className="liquid-glass-pill min-h-[44px] px-4 py-2.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Printer className="w-4 h-4 text-indigo-600" />
@@ -2321,83 +2565,271 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
       )}
 
       {/* PREVIEW VIEW */}
-      {viewMode === 'preview' && previewNote && (
-        <div className="space-y-4 min-w-0">
-          <div className="liquid-glass rounded-[24px] p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setPreviewNoteId(null);
-                  onSyncPrintPreview?.(null);
-                  setViewMode('list');
-                }}
-                className="liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0"
-                aria-label="Voltar"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-              <div className="min-w-0">
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
-                  <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span>Pedido Nº {formatPedidoNumber(previewNote.numero)}</span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${NOTE_STATUS_META[previewNote.status].badgeClass}`}
+      {viewMode === 'preview' && previewNote && (() => {
+        const leftChunks = chunkNoteItems(previewNote.items, PEDIDO_A5_ROWS);
+        const rightChunks =
+          printMode === 'a4_dual_pair' && pairedNote
+            ? chunkNoteItems(pairedNote.items, PEDIDO_A5_ROWS)
+            : leftChunks;
+        const sheetCount = Math.max(leftChunks.length, rightChunks.length);
+        const pairMissing = printMode === 'a4_dual_pair' && !pairedNote;
+
+        const printButtonLabel =
+          printMode === 'a4_dual_copy'
+            ? 'Imprimir 2 Vias (A4)'
+            : printMode === 'a4_dual_pair'
+            ? 'Imprimir 2 Notas (A4)'
+            : 'Imprimir A5';
+
+        const modeSubtitle =
+          printMode === 'a4_dual_copy'
+            ? `2 vias em A4 Paisagem (297 × 210 mm) • Total automático (${formatBRL(previewNote.total)})`
+            : printMode === 'a4_dual_pair'
+            ? pairedNote
+              ? `Folha A4 Paisagem: Nº ${formatPedidoNumber(previewNote.numero)} + Nº ${formatPedidoNumber(pairedNote.numero)}`
+              : 'Selecione 2 notas diferentes para imprimir na mesma folha A4 Paisagem'
+            : `Formato A5 Retrato (148 × 210 mm) • 15 linhas • Total automático (${formatBRL(previewNote.total)})`;
+
+        return (
+          <div className="space-y-4 min-w-0">
+            <div className="liquid-glass rounded-[24px] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewNoteId(null);
+                      onSyncPrintPreview?.(null);
+                      setViewMode('list');
+                    }}
+                    className="liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0"
+                    aria-label="Voltar"
                   >
-                    {NOTE_STATUS_META[previewNote.status].label}
-                  </span>
-                </h3>
-                <p className="text-[11px] font-medium text-slate-600">
-                  Formato A5 Retrato (148 × 210 mm) • 15 linhas • Total
-                  automático ({formatBRL(previewNote.total)})
-                </p>
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
+                      <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <span>Pedido Nº {formatPedidoNumber(previewNote.numero)}</span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${NOTE_STATUS_META[previewNote.status].badgeClass}`}
+                      >
+                        {NOTE_STATUS_META[previewNote.status].label}
+                      </span>
+                    </h3>
+                    <p className="text-[11px] font-medium text-slate-600">
+                      {modeSubtitle}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEditForm(previewNote)}
+                    title="Editar pedido"
+                    aria-label="Editar pedido"
+                    className="liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Edit3 className="w-4 h-4 text-indigo-600" />
+                    <span>Editar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={pairMissing}
+                    onClick={() =>
+                      triggerPrintJob({
+                        mode: printMode,
+                        primaryNote: previewNote,
+                        secondaryNote:
+                          printMode === 'a4_dual_pair' ? pairedNote : null,
+                        emitter,
+                      })
+                    }
+                    className="min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>{printButtonLabel}</span>
+                  </button>
+                </div>
               </div>
+
+              {/* Modo de Impressão Pill Bar */}
+              <div className="pt-3 border-t border-white/55 flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mr-1">
+                  Modo de Impressão:
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => setPrintMode('a4_dual_copy')}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    printMode === 'a4_dual_copy'
+                      ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-sm border border-white/40'
+                      : 'liquid-glass-pill text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Imprimir 2 Vias (Mesma Nota)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPrintMode('a4_dual_pair')}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    printMode === 'a4_dual_pair'
+                      ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-sm border border-white/40'
+                      : 'liquid-glass-pill text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  <Columns2 className="w-3.5 h-3.5" />
+                  <span>2 Notas Diferentes (A4)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPrintMode('a5_single')}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                    printMode === 'a5_single'
+                      ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-sm border border-white/40'
+                      : 'liquid-glass-pill text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  <Square className="w-3.5 h-3.5" />
+                  <span>1 Nota Individual (A5)</span>
+                </button>
+              </div>
+
+              {/* Seletor da 2ª nota quando em Modo A4 Dupla (2 notas distintas) */}
+              {printMode === 'a4_dual_pair' && (
+                <div className="pt-2 border-t border-white/45 flex flex-wrap items-center gap-3">
+                  {availableSecondaryNotes.length === 0 ? (
+                    <p className="text-xs font-semibold text-amber-800 bg-amber-500/15 border border-amber-300/60 px-3.5 py-2 rounded-2xl">
+                      Cadastre pelo menos 2 pedidos para combinar notas diferentes na mesma folha A4.
+                    </p>
+                  ) : (
+                    <>
+                      <label className="text-xs font-bold text-slate-700 whitespace-nowrap">
+                        Nota da Direita (2ª metade da A4):
+                      </label>
+                      <select
+                        value={pairedNote?.id || ''}
+                        onChange={(e) => setPairedNoteId(e.target.value)}
+                        aria-label="Nota da Direita"
+                        className={`${inputClass} sm:w-80 !min-h-[40px] !py-1.5 !text-xs`}
+                      >
+                        {availableSecondaryNotes.map((n) => (
+                          <option key={n.id} value={n.id}>
+                            Nº {formatPedidoNumber(n.numero)} — {n.clienteNome} ({formatBRL(n.total)})
+                          </option>
+                        ))}
+                      </select>
+                      {pairedNote && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const prevPrimary = previewNote.id;
+                            setPreviewNoteId(pairedNote.id);
+                            setPairedNoteId(prevPrimary);
+                          }}
+                          className="liquid-glass-pill min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Inverter Lados</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openEditForm(previewNote)}
-                title="Editar pedido"
-                aria-label="Editar pedido"
-                className="liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Edit3 className="w-4 h-4 text-indigo-600" />
-                <span>Editar</span>
-              </button>
+            {/* Prévia visual correspondente ao modo selecionado */}
+            <div className="space-y-5 pb-4">
+              {printMode === 'a5_single' ? (
+                leftChunks.map((chunk, idx, arr) => (
+                  <PedidoA5Sheet
+                    key={`${previewNote.id}-a5-${idx}`}
+                    note={previewNote}
+                    itemsChunk={chunk}
+                    pageIndex={idx}
+                    totalPages={arr.length}
+                    emitter={emitter}
+                  />
+                ))
+              ) : printMode === 'a4_dual_pair' && !pairedNote ? (
+                <div className="liquid-glass rounded-[28px] p-10 text-center text-xs font-medium text-slate-600">
+                  Selecione outra nota para visualizar a folha A4 dupla.
+                </div>
+              ) : (
+                Array.from({ length: sheetCount }).map((_, idx) => {
+                  const leftChunk = leftChunks[idx];
+                  const rightNote =
+                    printMode === 'a4_dual_pair' && pairedNote
+                      ? pairedNote
+                      : previewNote;
+                  const rightChunk = rightChunks[idx];
+                  const leftLabel =
+                    printMode === 'a4_dual_copy'
+                      ? `1ª Via — Cliente (Pedido Nº ${formatPedidoNumber(previewNote.numero)})`
+                      : `Esquerda — Pedido Nº ${formatPedidoNumber(previewNote.numero)} (${previewNote.clienteNome})`;
+                  const rightLabel =
+                    printMode === 'a4_dual_copy'
+                      ? '2ª Via — Empresa / Canhoto'
+                      : `Direita — Pedido Nº ${formatPedidoNumber(rightNote.numero)} (${rightNote.clienteNome})`;
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (previewNote.status === 'emitida') {
-                    onMarkNotePrinted(previewNote.id);
-                  }
-                  onTriggerPrint(previewNote, emitter);
-                }}
-                className="min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Imprimir A5</span>
-              </button>
+                  return (
+                    <div
+                      key={`${previewNote.id}-${rightNote.id}-a4-${idx}`}
+                      className="space-y-1.5"
+                    >
+                      <div className="max-w-[297mm] mx-auto grid grid-cols-1 md:grid-cols-2 gap-3 px-1 text-[11px] font-bold text-slate-700">
+                        <span className="truncate">{leftLabel}</span>
+                        <span className="truncate md:text-right">{rightLabel}</span>
+                      </div>
+                      <div className="pedido-a4-screen-frame">
+                        <div className="pedido-a4-screen-slot">
+                          {leftChunk ? (
+                            <PedidoA5Sheet
+                              note={previewNote}
+                              itemsChunk={leftChunk}
+                              pageIndex={idx}
+                              totalPages={leftChunks.length}
+                              emitter={emitter}
+                              isPrintMode
+                            />
+                          ) : (
+                            <div className="h-full min-h-[220px] flex items-center justify-center text-xs text-slate-400">
+                              Folha em branco
+                            </div>
+                          )}
+                        </div>
+                        <div className="pedido-a4-screen-slot">
+                          {rightChunk ? (
+                            <PedidoA5Sheet
+                              note={rightNote}
+                              itemsChunk={rightChunk}
+                              pageIndex={idx}
+                              totalPages={rightChunks.length}
+                              emitter={emitter}
+                              isPrintMode
+                            />
+                          ) : (
+                            <div className="h-full min-h-[220px] flex items-center justify-center text-xs text-slate-400">
+                              Folha em branco
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
-
-          <div className="space-y-5 pb-4">
-            {chunkNoteItems(previewNote.items, PEDIDO_A5_ROWS).map(
-              (chunk, idx, arr) => (
-                <PedidoA5Sheet
-                  key={`${previewNote.id}-a5-${idx}`}
-                  note={previewNote}
-                  itemsChunk={chunk}
-                  pageIndex={idx}
-                  totalPages={arr.length}
-                  emitter={emitter}
-                />
-              )
-            )}
-          </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

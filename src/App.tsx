@@ -19,6 +19,7 @@ import {
   NotesSection,
   PEDIDO_A5_ROWS,
   PedidoA5Sheet,
+  PedidoPrintJob,
 } from './components/NotesSection';
 import { ProductionKanban } from './components/ProductionKanban';
 import { SettingsBackupsSection } from './components/SettingsBackupsSection';
@@ -211,10 +212,7 @@ export const App: React.FC = () => {
     useState<DieOrder | null>(null);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<DieOrder | null>(null);
-  const [printJob, setPrintJob] = useState<{
-    note: NoteRecord;
-    emitter: PedidoEmitterProfile;
-  } | null>(null);
+  const [printJob, setPrintJob] = useState<PedidoPrintJob | null>(null);
 
   // Settings & Backups (Admin Only)
   const [settingsState, setSettingsState] = useState<{
@@ -648,7 +646,8 @@ export const App: React.FC = () => {
       (c) =>
         c.corporateName.toLowerCase().includes(q) ||
         c.cnpj.toLowerCase().includes(q) ||
-        c.contactName.toLowerCase().includes(q)
+        c.contactName.toLowerCase().includes(q) ||
+        (c.city || '').toLowerCase().includes(q)
     );
   }, [db.companies, searchQuery]);
 
@@ -2345,18 +2344,37 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleTriggerPrint = useCallback(
-    (note: NoteRecord, emitter: PedidoEmitterProfile) => {
-      setPrintJob({ note, emitter });
-      if (printTimerRef.current) {
-        window.clearTimeout(printTimerRef.current);
-      }
-      printTimerRef.current = window.setTimeout(() => {
-        window.print();
-      }, 120);
-    },
-    []
-  );
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const styleId = 'facasflow-print-page-style';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent =
+      printJob?.mode === 'a5_single'
+        ? '@page { size: A5 portrait; margin: 0; }'
+        : '@page { size: A4 landscape; margin: 5mm; }';
+  }, [printJob?.mode]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof document === 'undefined') return;
+      document.getElementById('facasflow-print-page-style')?.remove();
+    };
+  }, []);
+
+  const handleTriggerPrint = useCallback((job: PedidoPrintJob) => {
+    setPrintJob(job);
+    if (printTimerRef.current) {
+      window.clearTimeout(printTimerRef.current);
+    }
+    printTimerRef.current = window.setTimeout(() => {
+      window.print();
+    }, 120);
+  }, []);
 
   // Equipe (Edge Function manage-team - execução privilegiada apenas no servidor)
   const handleAddEmployee = async (payload: {
@@ -2524,10 +2542,6 @@ export const App: React.FC = () => {
       ? 'esteira'
       : activeSection;
 
-  const printPages = printJob
-    ? chunkNoteItems(printJob.note.items, PEDIDO_A5_ROWS)
-    : [];
-
   return (
     <>
       <div className="no-print min-h-[100dvh] text-slate-900 pb-24 relative selection:bg-indigo-500 selection:text-white">
@@ -2642,6 +2656,8 @@ export const App: React.FC = () => {
                   companies={filteredCompanies}
                   orders={db.orders}
                   selectedCompanyId={selectedCompanyId}
+                  searchQuery={searchQuery}
+                  totalCompaniesCount={db.companies.length}
                   onSelectCompany={setSelectedCompanyId}
                   onAddCompany={handleAddCompany}
                   onUpdateCompany={handleUpdateCompany}
@@ -2925,22 +2941,71 @@ export const App: React.FC = () => {
         )}
       </div>
 
-      {/* Container exclusivo de impressão A5 Retrato (148 x 210 mm) */}
-      {printJob && (
-        <div className="print-only-container">
-          {printPages.map((chunk, idx) => (
-            <PedidoA5Sheet
-              key={`print-${printJob.note.id}-${idx}`}
-              note={printJob.note}
-              itemsChunk={chunk}
-              pageIndex={idx}
-              totalPages={printPages.length}
-              emitter={printJob.emitter}
-              isPrintMode
-            />
-          ))}
-        </div>
-      )}
+      {/* Container exclusivo de impressão (A4 Paisagem 2-up ou A5 Individual) */}
+      {printJob &&
+        (() => {
+          const leftChunks = chunkNoteItems(
+            printJob.primaryNote.items,
+            PEDIDO_A5_ROWS
+          );
+          if (printJob.mode === 'a5_single') {
+            return (
+              <div className="print-only-container print-layout-a5-single">
+                {leftChunks.map((chunk, idx) => (
+                  <PedidoA5Sheet
+                    key={`print-a5-${printJob.primaryNote.id}-${idx}`}
+                    note={printJob.primaryNote}
+                    itemsChunk={chunk}
+                    pageIndex={idx}
+                    totalPages={leftChunks.length}
+                    emitter={printJob.emitter}
+                    isPrintMode
+                  />
+                ))}
+              </div>
+            );
+          }
+
+          const rightNote =
+            printJob.mode === 'a4_dual_pair' && printJob.secondaryNote
+              ? printJob.secondaryNote
+              : printJob.primaryNote;
+          const rightChunks = chunkNoteItems(rightNote.items, PEDIDO_A5_ROWS);
+          const sheetCount = Math.max(leftChunks.length, rightChunks.length);
+
+          return (
+            <div className="print-only-container print-layout-a4-dual">
+              {Array.from({ length: sheetCount }).map((_, idx) => (
+                <div key={`print-a4-sheet-${idx}`} className="print-a4-sheet">
+                  <div className="print-a4-slot">
+                    {leftChunks[idx] && (
+                      <PedidoA5Sheet
+                        note={printJob.primaryNote}
+                        itemsChunk={leftChunks[idx]}
+                        pageIndex={idx}
+                        totalPages={leftChunks.length}
+                        emitter={printJob.emitter}
+                        isPrintMode
+                      />
+                    )}
+                  </div>
+                  <div className="print-a4-slot">
+                    {rightChunks[idx] && (
+                      <PedidoA5Sheet
+                        note={rightNote}
+                        itemsChunk={rightChunks[idx]}
+                        pageIndex={idx}
+                        totalPages={rightChunks.length}
+                        emitter={printJob.emitter}
+                        isPrintMode
+                      />
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
     </>
   );
 };

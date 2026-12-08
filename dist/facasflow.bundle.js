@@ -5201,9 +5201,22 @@ exports.CompaniesCrmSection = void 0;
 const react_1 = __importStar(require("react"));
 const lucide_react_1 = require("lucide-react");
 const financeEngine_1 = require("../utils/financeEngine");
-const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCompany, onAddCompany, onUpdateCompany, onDeleteCompany, onDeleteOrder, }) => {
+const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, searchQuery = '', totalCompaniesCount, onSelectCompany, onAddCompany, onUpdateCompany, onDeleteCompany, onDeleteOrder, }) => {
     const activeCompany = companies.find((c) => c.id === selectedCompanyId) || companies[0] || null;
-    const [showNewCompanyForm, setShowNewCompanyForm] = (0, react_1.useState)(companies.length === 0);
+    const hasSearchQuery = Boolean(searchQuery && searchQuery.trim().length > 0);
+    const totalCount = totalCompaniesCount ?? companies.length;
+    const [isCompaniesOpen, setIsCompaniesOpen] = (0, react_1.useState)(false);
+    const prevHasSearchRef = (0, react_1.useRef)(false);
+    (0, react_1.useEffect)(() => {
+        if (hasSearchQuery && !prevHasSearchRef.current) {
+            setIsCompaniesOpen(true);
+        }
+        else if (!hasSearchQuery && prevHasSearchRef.current) {
+            setIsCompaniesOpen(false);
+        }
+        prevHasSearchRef.current = hasSearchQuery;
+    }, [hasSearchQuery]);
+    const [showNewCompanyForm, setShowNewCompanyForm] = (0, react_1.useState)(totalCount === 0 && !hasSearchQuery);
     const [editingCompanyId, setEditingCompanyId] = (0, react_1.useState)(null);
     const [newCorpName, setNewCorpName] = (0, react_1.useState)('');
     const [newCnpj, setNewCnpj] = (0, react_1.useState)('');
@@ -5348,57 +5361,75 @@ const CompaniesCrmSection = ({ companies, orders, selectedCompanyId, onSelectCom
                 react_1.default.createElement("button", { type: "submit", disabled: isSavingCompany, className: "px-5 py-2.5 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-white/40 shadow-md inline-flex items-center gap-1.5 transition cursor-pointer" }, isSavingCompany ? (react_1.default.createElement(react_1.default.Fragment, null,
                     react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin" }),
                     react_1.default.createElement("span", null, "Salvando..."))) : (react_1.default.createElement("span", null, editingCompanyId ? 'Salvar Alterações' : 'Salvar Empresa')))))),
-        companies.length === 0 ? (react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-10 border-dashed text-center space-y-2" },
+        totalCount === 0 && !hasSearchQuery ? (react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-10 border-dashed text-center space-y-2" },
             react_1.default.createElement(lucide_react_1.Building2, { className: "w-8 h-8 text-indigo-600 mx-auto" }),
             react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900" }, "Nenhuma empresa cadastrada ainda"),
-            react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 max-w-md mx-auto" }, "Utilize o formul\u00E1rio acima ou o bot\u00E3o \"Nova OS\" para cadastrar seu primeiro cliente e iniciar o controle de ferramental."))) : (react_1.default.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-12 gap-5 items-start" },
-            react_1.default.createElement("div", { className: "lg:col-span-5 space-y-3" }, companies.map((comp) => {
-                const linked = ordersByCompanyId.get(comp.id) || [];
-                const sumVal = linked.reduce((acc, o) => acc + (o.amount || 0), 0);
-                const isSelected = activeCompany?.id === comp.id;
-                const isDeletingThis = deletingKey === `comp:${comp.id}`;
-                return (react_1.default.createElement("div", { key: comp.id, onClick: () => onSelectCompany(comp.id), className: `liquid-glass rounded-[26px] p-5 transition-all cursor-pointer ${isSelected
-                        ? 'ring-2 ring-indigo-500/70 bg-white/45'
-                        : 'hover:bg-white/35'}` },
-                    react_1.default.createElement("div", { className: "flex items-start justify-between gap-3" },
-                        react_1.default.createElement("div", { className: "flex items-start gap-3" },
-                            react_1.default.createElement("div", { className: `w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${isSelected
-                                    ? 'bg-gradient-to-br from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
-                                    : 'bg-white/65 text-indigo-600 border-white/80'}` },
-                                react_1.default.createElement(lucide_react_1.Building2, { className: "w-5 h-5" })),
-                            react_1.default.createElement("div", null,
-                                react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 leading-snug" }, comp.corporateName),
-                                react_1.default.createElement("p", { className: "text-xs font-mono text-slate-600 mt-0.5" },
-                                    "CNPJ: ",
-                                    comp.cnpj),
-                                comp.city && (react_1.default.createElement("p", { className: "text-[11px] text-slate-500 flex items-center gap-1 mt-0.5" },
-                                    react_1.default.createElement(lucide_react_1.MapPin, { className: "w-3 h-3 text-indigo-500 shrink-0" }),
-                                    react_1.default.createElement("span", null, comp.city))))),
-                        react_1.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" },
-                            react_1.default.createElement("span", { className: "px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-300/60 text-xs font-bold text-indigo-800" },
-                                linked.length,
-                                " ",
-                                linked.length === 1 ? 'faca' : 'facas'),
-                            react_1.default.createElement("button", { type: "button", onClick: (e) => {
-                                    e.stopPropagation();
-                                    openEditCompanyForm(comp);
-                                }, className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar empresa", "aria-label": "Editar empresa" },
-                                react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3.5 h-3.5" })),
-                            react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingKey), onClick: (e) => {
-                                    e.stopPropagation();
-                                    void handleDeleteComp(comp.id);
-                                }, className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir empresa e facas vinculadas", "aria-label": "Excluir empresa" }, isDeletingThis ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
-                    react_1.default.createElement("div", { className: "mt-4 pt-3 border-t border-white/55 flex items-center justify-between text-xs text-slate-700" },
-                        react_1.default.createElement("div", { className: "flex items-center gap-3" },
-                            react_1.default.createElement("span", { className: "flex items-center gap-1 font-medium" },
-                                react_1.default.createElement(lucide_react_1.Phone, { className: "w-3.5 h-3.5 text-emerald-600" }),
-                                comp.phone),
-                            react_1.default.createElement("span", { className: "hidden sm:flex items-center gap-1 font-medium" },
-                                react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-3.5 h-3.5 text-indigo-600" }),
-                                comp.contactName)),
-                        react_1.default.createElement("span", { className: "font-mono font-extrabold text-slate-900" }, (0, financeEngine_1.formatBRL)(sumVal)))));
-            })),
-            activeCompany && (react_1.default.createElement("div", { className: "lg:col-span-7 liquid-glass rounded-[28px] p-6 space-y-6" },
+            react_1.default.createElement("p", { className: "text-xs font-medium text-slate-600 max-w-md mx-auto" }, "Utilize o formul\u00E1rio acima ou o bot\u00E3o \"Nova OS\" para cadastrar seu primeiro cliente e iniciar o controle de ferramental."))) : (react_1.default.createElement("div", { className: "space-y-5" },
+            react_1.default.createElement("div", { className: "space-y-3" },
+                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                    react_1.default.createElement("button", { type: "button", onClick: () => setIsCompaniesOpen((prev) => !prev), "aria-expanded": isCompaniesOpen, className: `min-h-[40px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${isCompaniesOpen
+                            ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-md border border-white/40'
+                            : 'liquid-glass-pill text-slate-700 hover:bg-white/70'}` },
+                        react_1.default.createElement(lucide_react_1.Building2, { className: "w-3.5 h-3.5" }),
+                        react_1.default.createElement("span", null, "Empresas"),
+                        react_1.default.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-extrabold ${isCompaniesOpen
+                                ? 'bg-white/25 text-white'
+                                : 'bg-white/65 text-slate-800 border border-white/80'}` }, companies.length),
+                        react_1.default.createElement(lucide_react_1.ChevronDown, { className: `w-3.5 h-3.5 transition-transform duration-200 ${isCompaniesOpen ? 'rotate-180' : ''}` }))),
+                react_1.default.createElement("div", { className: `grid transition-[grid-template-rows,opacity] duration-300 ease-out ${isCompaniesOpen
+                        ? 'grid-rows-[1fr] opacity-100'
+                        : 'grid-rows-[0fr] opacity-0 pointer-events-none'}` },
+                    react_1.default.createElement("div", { className: "overflow-hidden" },
+                        react_1.default.createElement("div", { className: "pt-1 pb-1" }, companies.length === 0 ? (react_1.default.createElement("div", { className: "liquid-glass rounded-[24px] p-6 text-center text-xs font-medium text-slate-600" },
+                            "Nenhuma empresa encontrada para \"",
+                            searchQuery.trim(),
+                            "\".")) : (react_1.default.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3" }, companies.map((comp) => {
+                            const linked = ordersByCompanyId.get(comp.id) || [];
+                            const sumVal = linked.reduce((acc, o) => acc + (o.amount || 0), 0);
+                            const isSelected = activeCompany?.id === comp.id;
+                            const isDeletingThis = deletingKey === `comp:${comp.id}`;
+                            return (react_1.default.createElement("div", { key: comp.id, onClick: () => onSelectCompany(comp.id), className: `liquid-glass rounded-[26px] p-5 transition-all cursor-pointer ${isSelected
+                                    ? 'ring-2 ring-indigo-500/70 bg-white/45'
+                                    : 'hover:bg-white/35'}` },
+                                react_1.default.createElement("div", { className: "flex items-start justify-between gap-3" },
+                                    react_1.default.createElement("div", { className: "flex items-start gap-3" },
+                                        react_1.default.createElement("div", { className: `w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 border ${isSelected
+                                                ? 'bg-gradient-to-br from-indigo-600 to-indigo-700 text-white border-white/40 shadow-md'
+                                                : 'bg-white/65 text-indigo-600 border-white/80'}` },
+                                            react_1.default.createElement(lucide_react_1.Building2, { className: "w-5 h-5" })),
+                                        react_1.default.createElement("div", null,
+                                            react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 leading-snug" }, comp.corporateName),
+                                            react_1.default.createElement("p", { className: "text-xs font-mono text-slate-600 mt-0.5" },
+                                                "CNPJ: ",
+                                                comp.cnpj),
+                                            comp.city && (react_1.default.createElement("p", { className: "text-[11px] text-slate-500 flex items-center gap-1 mt-0.5" },
+                                                react_1.default.createElement(lucide_react_1.MapPin, { className: "w-3 h-3 text-indigo-500 shrink-0" }),
+                                                react_1.default.createElement("span", null, comp.city))))),
+                                    react_1.default.createElement("div", { className: "flex items-center gap-1.5 shrink-0" },
+                                        react_1.default.createElement("span", { className: "px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-300/60 text-xs font-bold text-indigo-800" },
+                                            linked.length,
+                                            " ",
+                                            linked.length === 1 ? 'faca' : 'facas'),
+                                        react_1.default.createElement("button", { type: "button", onClick: (e) => {
+                                                e.stopPropagation();
+                                                openEditCompanyForm(comp);
+                                            }, className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-indigo-500/20 text-slate-600 hover:text-indigo-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Editar empresa", "aria-label": "Editar empresa" },
+                                            react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3.5 h-3.5" })),
+                                        react_1.default.createElement("button", { type: "button", disabled: Boolean(deletingKey), onClick: (e) => {
+                                                e.stopPropagation();
+                                                void handleDeleteComp(comp.id);
+                                            }, className: "btn-compact w-8 h-8 rounded-full bg-white/60 hover:bg-rose-500/20 disabled:opacity-50 text-slate-500 hover:text-rose-700 border border-white/75 flex items-center justify-center transition cursor-pointer shrink-0", title: "Excluir empresa e facas vinculadas", "aria-label": "Excluir empresa" }, isDeletingThis ? (react_1.default.createElement(lucide_react_1.Loader2, { className: "w-3.5 h-3.5 animate-spin text-rose-600" })) : (react_1.default.createElement(lucide_react_1.Trash2, { className: "w-3.5 h-3.5" }))))),
+                                react_1.default.createElement("div", { className: "mt-4 pt-3 border-t border-white/55 flex items-center justify-between text-xs text-slate-700" },
+                                    react_1.default.createElement("div", { className: "flex items-center gap-3" },
+                                        react_1.default.createElement("span", { className: "flex items-center gap-1 font-medium" },
+                                            react_1.default.createElement(lucide_react_1.Phone, { className: "w-3.5 h-3.5 text-emerald-600" }),
+                                            comp.phone),
+                                        react_1.default.createElement("span", { className: "hidden sm:flex items-center gap-1 font-medium" },
+                                            react_1.default.createElement(lucide_react_1.UserCheck, { className: "w-3.5 h-3.5 text-indigo-600" }),
+                                            comp.contactName)),
+                                    react_1.default.createElement("span", { className: "font-mono font-extrabold text-slate-900" }, (0, financeEngine_1.formatBRL)(sumVal)))));
+                        }))))))),
+            activeCompany && (react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-6 space-y-6" },
                 react_1.default.createElement("div", { className: "flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-white/60" },
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("span", { className: "text-[11px] font-bold uppercase tracking-wider text-indigo-700" }, "Ficha de Ferramental do Cliente"),
@@ -10592,6 +10623,9 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
     const [viewMode, setViewMode] = (0, react_1.useState)('list');
     const [editingId, setEditingId] = (0, react_1.useState)(undefined);
     const [previewNoteId, setPreviewNoteId] = (0, react_1.useState)(null);
+    const [printMode, setPrintMode] = (0, react_1.useState)('a4_dual_copy');
+    const [pairedNoteId, setPairedNoteId] = (0, react_1.useState)('');
+    const [selectedDualIds, setSelectedDualIds] = (0, react_1.useState)([]);
     const [isSaving, setIsSaving] = (0, react_1.useState)(false);
     const [emitter, setEmitter] = (0, react_1.useState)(() => loadPedidoEmitterProfile(tenantKey));
     const [showEmitterPanel, setShowEmitterPanel] = (0, react_1.useState)(false);
@@ -10906,6 +10940,48 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
             (n.osId || '').toLowerCase().includes(q));
     }, [notas, globalSearchQuery]);
     const previewNote = notas.find((n) => n.id === previewNoteId) || null;
+    const availableSecondaryNotes = (0, react_1.useMemo)(() => (previewNote ? notas.filter((n) => n.id !== previewNote.id) : []), [notas, previewNote]);
+    const pairedNote = (0, react_1.useMemo)(() => {
+        if (!previewNote)
+            return null;
+        return (availableSecondaryNotes.find((n) => n.id === pairedNoteId) ||
+            availableSecondaryNotes[0] ||
+            null);
+    }, [previewNote, availableSecondaryNotes, pairedNoteId]);
+    const selectedDualNotes = (0, react_1.useMemo)(() => selectedDualIds
+        .map((id) => notas.find((n) => n.id === id))
+        .filter((n) => Boolean(n)), [selectedDualIds, notas]);
+    const toggleSelectForDualPrint = (noteId) => {
+        setSelectedDualIds((prev) => {
+            if (prev.includes(noteId)) {
+                return prev.filter((id) => id !== noteId);
+            }
+            if (prev.length >= 2) {
+                return [prev[1], noteId];
+            }
+            return [...prev, noteId];
+        });
+    };
+    const triggerPrintJob = (job) => {
+        if (job.primaryNote.id !== '__draft__' && job.primaryNote.status === 'emitida') {
+            onMarkNotePrinted(job.primaryNote.id);
+        }
+        if (job.secondaryNote &&
+            job.secondaryNote.id !== job.primaryNote.id &&
+            job.secondaryNote.id !== '__draft__' &&
+            job.secondaryNote.status === 'emitida') {
+            onMarkNotePrinted(job.secondaryNote.id);
+        }
+        onTriggerPrint(job);
+    };
+    (0, react_1.useEffect)(() => {
+        const validIds = new Set(notas.map((n) => n.id));
+        setSelectedDualIds((prev) => {
+            const next = prev.filter((id) => validIds.has(id));
+            return next.length === prev.length ? prev : next;
+        });
+        setPairedNoteId((prev) => (prev && !validIds.has(prev) ? '' : prev));
+    }, [notas]);
     (0, react_1.useEffect)(() => {
         if (!editingId) {
             setNumero(nextNoteNumber);
@@ -10922,19 +10998,29 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
         if (!onSyncPrintPreview)
             return;
         if (viewMode === 'preview' && previewNote) {
-            onSyncPrintPreview({ note: previewNote, emitter });
+            const effectiveMode = printMode === 'a4_dual_pair' && !pairedNote ? 'a4_dual_copy' : printMode;
+            onSyncPrintPreview({
+                mode: effectiveMode,
+                primaryNote: previewNote,
+                secondaryNote: effectiveMode === 'a4_dual_pair' ? pairedNote : null,
+                emitter,
+            });
         }
         else if (viewMode === 'form') {
-            onSyncPrintPreview({ note: liveDraftNote, emitter });
+            onSyncPrintPreview({
+                mode: 'a4_dual_copy',
+                primaryNote: liveDraftNote,
+                emitter,
+            });
         }
-    }, [viewMode, previewNote, liveDraftNote, emitter, onSyncPrintPreview]);
+    }, [viewMode, previewNote, pairedNote, printMode, liveDraftNote, emitter, onSyncPrintPreview]);
     const inputClass = 'liquid-glass-pill w-full min-h-[44px] px-3.5 py-2.5 text-base rounded-2xl text-slate-900 placeholder-slate-500 focus:ring-2 focus:ring-indigo-500/50 outline-none transition';
     return (react_1.default.createElement("div", { className: "space-y-5 min-w-0" },
         viewMode === 'list' && (react_1.default.createElement(react_1.default.Fragment, null,
             react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" },
                 react_1.default.createElement("div", { className: "min-w-0" },
-                    react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 tracking-tight frosted-text-depth" }, "Notas e Pedidos (A5)"),
-                    react_1.default.createElement("p", { className: "text-xs font-medium text-slate-700" }, "Pedido imprim\u00EDvel em A5 retrato (148\u00D7210 mm), 15 linhas, preenchimento direto da OS e soma autom\u00E1tica.")),
+                    react_1.default.createElement("h2", { className: "text-lg font-extrabold text-slate-900 tracking-tight frosted-text-depth" }, "Notas e Pedidos (A4 Dupla / A5)"),
+                    react_1.default.createElement("p", { className: "text-xs font-medium text-slate-700" }, "Imprima 2 notinhas A5 lado a lado em 1 folha A4 Paisagem (2 vias da mesma nota ou 2 pedidos diferentes) ou em A5 individual.")),
                 react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                     react_1.default.createElement("button", { type: "button", onClick: () => setShowEmitterPanel((v) => !v), className: `liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer ${showEmitterPanel
                             ? 'ring-2 ring-indigo-500/60 text-indigo-800'
@@ -10982,6 +11068,55 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                     react_1.default.createElement("div", null,
                         react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 block mb-1" }, "Endere\u00E7o"),
                         react_1.default.createElement("input", { type: "text", value: emitter.address, onChange: (e) => updateEmitterField('address', e.target.value), className: inputClass }))))),
+            selectedDualNotes.length > 0 && (react_1.default.createElement("div", { className: "liquid-glass rounded-[24px] p-4 ring-2 ring-indigo-400/45 flex flex-wrap items-center justify-between gap-3" },
+                react_1.default.createElement("div", { className: "flex items-center gap-2.5 min-w-0" },
+                    react_1.default.createElement("div", { className: "w-9 h-9 rounded-2xl bg-indigo-500/15 border border-indigo-300/60 text-indigo-700 flex items-center justify-center shrink-0" },
+                        react_1.default.createElement(lucide_react_1.Columns2, { className: "w-4 h-4" })),
+                    react_1.default.createElement("div", { className: "text-xs min-w-0" }, selectedDualNotes.length === 1 ? (react_1.default.createElement(react_1.default.Fragment, null,
+                        react_1.default.createElement("strong", { className: "text-slate-900 block" },
+                            "1 nota selecionada (N\u00BA ",
+                            formatPedidoNumber(selectedDualNotes[0].numero),
+                            ")"),
+                        react_1.default.createElement("span", { className: "text-slate-600" }, "Marque outra nota na lista para imprimir 2 notas diferentes na mesma folha A4 Paisagem."))) : (react_1.default.createElement(react_1.default.Fragment, null,
+                        react_1.default.createElement("strong", { className: "text-slate-900 block" },
+                            "Folha A4 Paisagem: Esquerda N\u00BA ",
+                            formatPedidoNumber(selectedDualNotes[0].numero),
+                            " \u2022 Direita N\u00BA ",
+                            formatPedidoNumber(selectedDualNotes[1].numero)),
+                        react_1.default.createElement("span", { className: "text-slate-600" },
+                            selectedDualNotes[0].clienteNome,
+                            " | ",
+                            selectedDualNotes[1].clienteNome))))),
+                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2 shrink-0" },
+                    selectedDualNotes.length === 1 ? (react_1.default.createElement("button", { type: "button", onClick: () => triggerPrintJob({
+                            mode: 'a4_dual_copy',
+                            primaryNote: selectedDualNotes[0],
+                            emitter,
+                        }), className: "min-h-[40px] px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1.5 shadow-sm cursor-pointer" },
+                        react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5" }),
+                        react_1.default.createElement("span", null, "2 Vias desta nota (A4)"))) : (react_1.default.createElement(react_1.default.Fragment, null,
+                        react_1.default.createElement("button", { type: "button", onClick: () => setSelectedDualIds((prev) => prev.length === 2 ? [prev[1], prev[0]] : prev), className: "liquid-glass-pill min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                            react_1.default.createElement(lucide_react_1.ArrowLeftRight, { className: "w-3.5 h-3.5 text-indigo-600" }),
+                            react_1.default.createElement("span", null, "Inverter Lados")),
+                        react_1.default.createElement("button", { type: "button", onClick: () => {
+                                setPreviewNoteId(selectedDualNotes[0].id);
+                                setPairedNoteId(selectedDualNotes[1].id);
+                                setPrintMode('a4_dual_pair');
+                                setViewMode('preview');
+                            }, className: "liquid-glass-pill min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                            react_1.default.createElement(lucide_react_1.Eye, { className: "w-3.5 h-3.5 text-indigo-600" }),
+                            react_1.default.createElement("span", null, "Visualizar A4")),
+                        react_1.default.createElement("button", { type: "button", onClick: () => triggerPrintJob({
+                                mode: 'a4_dual_pair',
+                                primaryNote: selectedDualNotes[0],
+                                secondaryNote: selectedDualNotes[1],
+                                emitter,
+                            }), className: "min-h-[40px] px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1.5 shadow-sm cursor-pointer" },
+                            react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5" }),
+                            react_1.default.createElement("span", null, "Imprimir 2 Notas (A4)")))),
+                    react_1.default.createElement("button", { type: "button", onClick: () => setSelectedDualIds([]), className: "liquid-glass-pill min-h-[40px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer" },
+                        react_1.default.createElement(lucide_react_1.X, { className: "w-3.5 h-3.5" }),
+                        react_1.default.createElement("span", null, "Limpar"))))),
             react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] overflow-hidden min-w-0" },
                 react_1.default.createElement("div", { className: "md:hidden divide-y divide-white/55" }, filteredNotas.length === 0 ? (react_1.default.createElement("div", { className: "py-10 px-4 text-center space-y-3" },
                     react_1.default.createElement("p", { className: "font-medium text-xs text-slate-600" },
@@ -10994,15 +11129,21 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                             react_1.default.createElement(lucide_react_1.Plus, { className: "w-4 h-4" }),
                             react_1.default.createElement("span", null, "Novo Pedido"))))) : (filteredNotas.map((note) => {
                     const stMeta = NOTE_STATUS_META[note.status];
-                    return (react_1.default.createElement("div", { key: note.id, className: "p-4 space-y-2.5 text-xs min-w-0" },
+                    const pairIdx = selectedDualIds.indexOf(note.id);
+                    const isPairSelected = pairIdx !== -1;
+                    return (react_1.default.createElement("div", { key: note.id, className: `p-4 space-y-2.5 text-xs min-w-0 ${isPairSelected ? 'bg-indigo-500/5' : ''}` },
                         react_1.default.createElement("div", { className: "flex items-start justify-between gap-2 min-w-0" },
-                            react_1.default.createElement("div", { className: "min-w-0" },
-                                react_1.default.createElement("div", { className: "flex items-center gap-2" },
-                                    react_1.default.createElement("span", { className: "font-mono font-extrabold text-rose-700" },
-                                        "PEDIDO ",
-                                        formatPedidoNumber(note.numero)),
-                                    note.osId && (react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60" }, note.osId))),
-                                react_1.default.createElement("span", { className: "font-bold text-slate-900 break-words block mt-0.5" }, note.clienteNome)),
+                            react_1.default.createElement("div", { className: "min-w-0 flex items-start gap-2.5" },
+                                react_1.default.createElement("button", { type: "button", onClick: () => toggleSelectForDualPrint(note.id), "aria-pressed": isPairSelected, "aria-label": "Selecionar para folha A4 dupla", title: "Selecionar para combinar 2 notas na folha A4 Paisagem", className: `btn-compact mt-0.5 min-w-[26px] h-[26px] px-1.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-pointer shrink-0 ${isPairSelected
+                                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
+                                        : 'bg-white/75 text-slate-500 border-white/90 hover:border-indigo-400'}` }, isPairSelected ? (pairIdx === 0 ? 'Esq.' : 'Dir.') : react_1.default.createElement(lucide_react_1.Check, { className: "w-3 h-3 opacity-35" })),
+                                react_1.default.createElement("div", { className: "min-w-0" },
+                                    react_1.default.createElement("div", { className: "flex items-center gap-2" },
+                                        react_1.default.createElement("span", { className: "font-mono font-extrabold text-rose-700" },
+                                            "PEDIDO ",
+                                            formatPedidoNumber(note.numero)),
+                                        note.osId && (react_1.default.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-800 border border-indigo-300/60" }, note.osId))),
+                                    react_1.default.createElement("span", { className: "font-bold text-slate-900 break-words block mt-0.5" }, note.clienteNome))),
                             react_1.default.createElement("span", { className: "font-mono font-black text-base text-slate-900 shrink-0" }, (0, financeEngine_1.formatBRL)(note.total))),
                         react_1.default.createElement("div", { className: "grid grid-cols-2 gap-2" },
                             react_1.default.createElement("div", null,
@@ -11028,14 +11169,13 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                             react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(note), title: "Editar pedido", "aria-label": "Editar pedido", className: "liquid-glass-pill min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer" },
                                 react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4 text-indigo-600" }),
                                 react_1.default.createElement("span", null, "Editar")),
-                            react_1.default.createElement("button", { type: "button", onClick: () => {
-                                    if (note.status === 'emitida') {
-                                        onMarkNotePrinted(note.id);
-                                    }
-                                    onTriggerPrint(note, emitter);
-                                }, className: "min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1.5 cursor-pointer" },
+                            react_1.default.createElement("button", { type: "button", onClick: () => triggerPrintJob({
+                                    mode: 'a4_dual_copy',
+                                    primaryNote: note,
+                                    emitter,
+                                }), title: "Imprimir 2 vias lado a lado em 1 folha A4 Paisagem", className: "min-h-[44px] px-3.5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1.5 cursor-pointer" },
                                 react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4" }),
-                                react_1.default.createElement("span", null, "Imprimir A5")),
+                                react_1.default.createElement("span", null, "2 Vias A4")),
                             react_1.default.createElement("button", { type: "button", onClick: () => {
                                     if (previewNoteId === note.id) {
                                         setPreviewNoteId(null);
@@ -11049,6 +11189,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                     react_1.default.createElement("table", { className: "w-full text-left border-collapse" },
                         react_1.default.createElement("thead", null,
                             react_1.default.createElement("tr", { className: "text-[11px] uppercase tracking-wider text-slate-600 border-b border-white/60 bg-white/30" },
+                                react_1.default.createElement("th", { className: "py-3.5 pl-4 pr-2 font-extrabold w-16 text-center" }, "A4 Dupla"),
                                 react_1.default.createElement("th", { className: "py-3.5 px-5 font-extrabold" }, "Pedido"),
                                 react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Cliente"),
                                 react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Entrada / Sa\u00EDda"),
@@ -11056,7 +11197,7 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                                 react_1.default.createElement("th", { className: "py-3.5 px-4 font-extrabold" }, "Status"),
                                 react_1.default.createElement("th", { className: "py-3.5 px-5 text-right font-extrabold" }, "A\u00E7\u00F5es"))),
                         react_1.default.createElement("tbody", { className: "divide-y divide-white/45 text-xs" }, filteredNotas.length === 0 ? (react_1.default.createElement("tr", null,
-                            react_1.default.createElement("td", { colSpan: 6, className: "py-12 px-6 text-center space-y-3" },
+                            react_1.default.createElement("td", { colSpan: 7, className: "py-12 px-6 text-center space-y-3" },
                                 react_1.default.createElement("p", { className: "font-medium text-slate-600" },
                                     "Nenhum pedido emitido ainda. Clique em",
                                     ' ',
@@ -11067,7 +11208,13 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                                         react_1.default.createElement(lucide_react_1.Plus, { className: "w-4 h-4" }),
                                         react_1.default.createElement("span", null, "Novo Pedido")))))) : (filteredNotas.map((note) => {
                             const stMeta = NOTE_STATUS_META[note.status];
-                            return (react_1.default.createElement("tr", { key: note.id, className: "hover:bg-white/35 transition-colors" },
+                            const pairIdx = selectedDualIds.indexOf(note.id);
+                            const isPairSelected = pairIdx !== -1;
+                            return (react_1.default.createElement("tr", { key: note.id, className: `hover:bg-white/35 transition-colors ${isPairSelected ? 'bg-indigo-500/5' : ''}` },
+                                react_1.default.createElement("td", { className: "py-4 pl-4 pr-2 text-center whitespace-nowrap" },
+                                    react_1.default.createElement("button", { type: "button", onClick: () => toggleSelectForDualPrint(note.id), "aria-pressed": isPairSelected, "aria-label": "Selecionar para folha A4 dupla", title: "Selecionar para imprimir 2 notas diferentes em 1 folha A4 Paisagem", className: `btn-compact min-w-[28px] h-[28px] px-1.5 rounded-lg border text-[10px] font-extrabold inline-flex items-center justify-center transition cursor-pointer ${isPairSelected
+                                            ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
+                                            : 'bg-white/75 text-slate-500 border-white/90 hover:border-indigo-400'}` }, isPairSelected ? (pairIdx === 0 ? ('Esq.') : ('Dir.')) : (react_1.default.createElement(lucide_react_1.Check, { className: "w-3 h-3 opacity-35" })))),
                                 react_1.default.createElement("td", { className: "py-4 px-5 whitespace-nowrap" },
                                     react_1.default.createElement("span", { className: "font-mono font-extrabold text-rose-700 block" },
                                         "N\u00BA ",
@@ -11095,14 +11242,13 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                                         react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(note), title: "Editar pedido", "aria-label": "Editar pedido", className: "liquid-glass-pill min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1 cursor-pointer" },
                                             react_1.default.createElement(lucide_react_1.Edit3, { className: "w-3.5 h-3.5 text-indigo-600" }),
                                             react_1.default.createElement("span", null, "Editar")),
-                                        react_1.default.createElement("button", { type: "button", onClick: () => {
-                                                if (note.status === 'emitida') {
-                                                    onMarkNotePrinted(note.id);
-                                                }
-                                                onTriggerPrint(note, emitter);
-                                            }, className: "min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1 cursor-pointer" },
+                                        react_1.default.createElement("button", { type: "button", onClick: () => triggerPrintJob({
+                                                mode: 'a4_dual_copy',
+                                                primaryNote: note,
+                                                emitter,
+                                            }), title: "Imprimir 2 vias lado a lado em 1 folha A4 Paisagem", className: "min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center justify-center gap-1 cursor-pointer" },
                                             react_1.default.createElement(lucide_react_1.Printer, { className: "w-3.5 h-3.5" }),
-                                            react_1.default.createElement("span", null, "Imprimir A5")),
+                                            react_1.default.createElement("span", null, "2 Vias A4")),
                                         react_1.default.createElement("button", { type: "button", onClick: () => {
                                                 if (previewNoteId === note.id) {
                                                     setPreviewNoteId(null);
@@ -11231,7 +11377,11 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                             react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
                                 react_1.default.createElement("button", { type: "button", onClick: handleCancelForm, className: "liquid-glass-pill min-h-[44px] px-4 py-2.5 rounded-full text-xs font-bold text-slate-700 hover:text-slate-900 inline-flex items-center gap-1.5 cursor-pointer" },
                                     react_1.default.createElement("span", null, "Cancelar")),
-                                react_1.default.createElement("button", { type: "button", onClick: () => onTriggerPrint(liveDraftNote, emitter), className: "liquid-glass-pill min-h-[44px] px-4 py-2.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                                react_1.default.createElement("button", { type: "button", onClick: () => onTriggerPrint({
+                                        mode: 'a4_dual_copy',
+                                        primaryNote: liveDraftNote,
+                                        emitter,
+                                    }), className: "liquid-glass-pill min-h-[44px] px-4 py-2.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
                                     react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4 text-indigo-600" }),
                                     react_1.default.createElement("span", null, "Imprimir Pr\u00E9via")),
                                 react_1.default.createElement("button", { type: "submit", disabled: isSaving, className: "min-h-[44px] px-6 py-2.5 rounded-full text-xs font-bold bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 disabled:opacity-60 text-white border border-white/40 shadow-lg inline-flex items-center gap-2 cursor-pointer" },
@@ -11250,39 +11400,110 @@ const NotesSection = ({ notas, companies, orders, nextNoteNumber, tenantKey, glo
                             "N\u00BA ",
                             formatPedidoNumber(numero))),
                     react_1.default.createElement("div", { className: "space-y-4" }, chunkNoteItems(liveDraftNote.items, exports.PEDIDO_A5_ROWS).map((chunk, idx, arr) => (react_1.default.createElement(exports.PedidoA5Sheet, { key: `live-a5-${idx}`, note: liveDraftNote, itemsChunk: chunk, pageIndex: idx, totalPages: arr.length, emitter: emitter })))))))),
-        viewMode === 'preview' && previewNote && (react_1.default.createElement("div", { className: "space-y-4 min-w-0" },
-            react_1.default.createElement("div", { className: "liquid-glass rounded-[24px] p-4 flex flex-wrap items-center justify-between gap-3" },
-                react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
-                    react_1.default.createElement("button", { type: "button", onClick: () => {
-                            setPreviewNoteId(null);
-                            onSyncPrintPreview?.(null);
-                            setViewMode('list');
-                        }, className: "liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0", "aria-label": "Voltar" },
-                        react_1.default.createElement(lucide_react_1.ArrowLeft, { className: "w-4 h-4" })),
-                    react_1.default.createElement("div", { className: "min-w-0" },
-                        react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap" },
-                            react_1.default.createElement(lucide_react_1.FileText, { className: "w-4 h-4 text-indigo-600 shrink-0" }),
-                            react_1.default.createElement("span", null,
-                                "Pedido N\u00BA ",
-                                formatPedidoNumber(previewNote.numero)),
-                            react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${NOTE_STATUS_META[previewNote.status].badgeClass}` }, NOTE_STATUS_META[previewNote.status].label)),
-                        react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600" },
-                            "Formato A5 Retrato (148 \u00D7 210 mm) \u2022 15 linhas \u2022 Total autom\u00E1tico (",
-                            (0, financeEngine_1.formatBRL)(previewNote.total),
-                            ")"))),
-                react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
-                    react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(previewNote), title: "Editar pedido", "aria-label": "Editar pedido", className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4 text-indigo-600" }),
-                        react_1.default.createElement("span", null, "Editar")),
-                    react_1.default.createElement("button", { type: "button", onClick: () => {
-                            if (previewNote.status === 'emitida') {
-                                onMarkNotePrinted(previewNote.id);
-                            }
-                            onTriggerPrint(previewNote, emitter);
-                        }, className: "min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md inline-flex items-center justify-center gap-1.5 cursor-pointer" },
-                        react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4" }),
-                        react_1.default.createElement("span", null, "Imprimir A5")))),
-            react_1.default.createElement("div", { className: "space-y-5 pb-4" }, chunkNoteItems(previewNote.items, exports.PEDIDO_A5_ROWS).map((chunk, idx, arr) => (react_1.default.createElement(exports.PedidoA5Sheet, { key: `${previewNote.id}-a5-${idx}`, note: previewNote, itemsChunk: chunk, pageIndex: idx, totalPages: arr.length, emitter: emitter }))))))));
+        viewMode === 'preview' && previewNote && (() => {
+            const leftChunks = chunkNoteItems(previewNote.items, exports.PEDIDO_A5_ROWS);
+            const rightChunks = printMode === 'a4_dual_pair' && pairedNote
+                ? chunkNoteItems(pairedNote.items, exports.PEDIDO_A5_ROWS)
+                : leftChunks;
+            const sheetCount = Math.max(leftChunks.length, rightChunks.length);
+            const pairMissing = printMode === 'a4_dual_pair' && !pairedNote;
+            const printButtonLabel = printMode === 'a4_dual_copy'
+                ? 'Imprimir 2 Vias (A4)'
+                : printMode === 'a4_dual_pair'
+                    ? 'Imprimir 2 Notas (A4)'
+                    : 'Imprimir A5';
+            const modeSubtitle = printMode === 'a4_dual_copy'
+                ? `2 vias em A4 Paisagem (297 × 210 mm) • Total automático (${(0, financeEngine_1.formatBRL)(previewNote.total)})`
+                : printMode === 'a4_dual_pair'
+                    ? pairedNote
+                        ? `Folha A4 Paisagem: Nº ${formatPedidoNumber(previewNote.numero)} + Nº ${formatPedidoNumber(pairedNote.numero)}`
+                        : 'Selecione 2 notas diferentes para imprimir na mesma folha A4 Paisagem'
+                    : `Formato A5 Retrato (148 × 210 mm) • 15 linhas • Total automático (${(0, financeEngine_1.formatBRL)(previewNote.total)})`;
+            return (react_1.default.createElement("div", { className: "space-y-4 min-w-0" },
+                react_1.default.createElement("div", { className: "liquid-glass rounded-[24px] p-4 space-y-3" },
+                    react_1.default.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" },
+                        react_1.default.createElement("div", { className: "flex items-center gap-3 min-w-0" },
+                            react_1.default.createElement("button", { type: "button", onClick: () => {
+                                    setPreviewNoteId(null);
+                                    onSyncPrintPreview?.(null);
+                                    setViewMode('list');
+                                }, className: "liquid-glass-pill min-h-[44px] min-w-[44px] rounded-full text-slate-800 inline-flex items-center justify-center cursor-pointer shrink-0", "aria-label": "Voltar" },
+                                react_1.default.createElement(lucide_react_1.ArrowLeft, { className: "w-4 h-4" })),
+                            react_1.default.createElement("div", { className: "min-w-0" },
+                                react_1.default.createElement("h3", { className: "text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap" },
+                                    react_1.default.createElement(lucide_react_1.FileText, { className: "w-4 h-4 text-indigo-600 shrink-0" }),
+                                    react_1.default.createElement("span", null,
+                                        "Pedido N\u00BA ",
+                                        formatPedidoNumber(previewNote.numero)),
+                                    react_1.default.createElement("span", { className: `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${NOTE_STATUS_META[previewNote.status].badgeClass}` }, NOTE_STATUS_META[previewNote.status].label)),
+                                react_1.default.createElement("p", { className: "text-[11px] font-medium text-slate-600" }, modeSubtitle))),
+                        react_1.default.createElement("div", { className: "flex flex-wrap items-center gap-2" },
+                            react_1.default.createElement("button", { type: "button", onClick: () => openEditForm(previewNote), title: "Editar pedido", "aria-label": "Editar pedido", className: "liquid-glass-pill min-h-[44px] px-4 py-2 rounded-full text-xs font-bold text-slate-800 inline-flex items-center justify-center gap-1.5 cursor-pointer" },
+                                react_1.default.createElement(lucide_react_1.Edit3, { className: "w-4 h-4 text-indigo-600" }),
+                                react_1.default.createElement("span", null, "Editar")),
+                            react_1.default.createElement("button", { type: "button", disabled: pairMissing, onClick: () => triggerPrintJob({
+                                    mode: printMode,
+                                    primaryNote: previewNote,
+                                    secondaryNote: printMode === 'a4_dual_pair' ? pairedNote : null,
+                                    emitter,
+                                }), className: "min-h-[44px] px-5 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white shadow-md inline-flex items-center justify-center gap-1.5 cursor-pointer" },
+                                react_1.default.createElement(lucide_react_1.Printer, { className: "w-4 h-4" }),
+                                react_1.default.createElement("span", null, printButtonLabel)))),
+                    react_1.default.createElement("div", { className: "pt-3 border-t border-white/55 flex flex-wrap items-center gap-2" },
+                        react_1.default.createElement("span", { className: "text-[11px] font-extrabold uppercase tracking-wider text-slate-600 mr-1" }, "Modo de Impress\u00E3o:"),
+                        react_1.default.createElement("button", { type: "button", onClick: () => setPrintMode('a4_dual_copy'), className: `min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${printMode === 'a4_dual_copy'
+                                ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-sm border border-white/40'
+                                : 'liquid-glass-pill text-slate-700 hover:text-slate-900'}` },
+                            react_1.default.createElement(lucide_react_1.Copy, { className: "w-3.5 h-3.5" }),
+                            react_1.default.createElement("span", null, "Imprimir 2 Vias (Mesma Nota)")),
+                        react_1.default.createElement("button", { type: "button", onClick: () => setPrintMode('a4_dual_pair'), className: `min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${printMode === 'a4_dual_pair'
+                                ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-sm border border-white/40'
+                                : 'liquid-glass-pill text-slate-700 hover:text-slate-900'}` },
+                            react_1.default.createElement(lucide_react_1.Columns2, { className: "w-3.5 h-3.5" }),
+                            react_1.default.createElement("span", null, "2 Notas Diferentes (A4)")),
+                        react_1.default.createElement("button", { type: "button", onClick: () => setPrintMode('a5_single'), className: `min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${printMode === 'a5_single'
+                                ? 'bg-gradient-to-r from-slate-700 to-slate-800 text-white shadow-sm border border-white/40'
+                                : 'liquid-glass-pill text-slate-700 hover:text-slate-900'}` },
+                            react_1.default.createElement(lucide_react_1.Square, { className: "w-3.5 h-3.5" }),
+                            react_1.default.createElement("span", null, "1 Nota Individual (A5)"))),
+                    printMode === 'a4_dual_pair' && (react_1.default.createElement("div", { className: "pt-2 border-t border-white/45 flex flex-wrap items-center gap-3" }, availableSecondaryNotes.length === 0 ? (react_1.default.createElement("p", { className: "text-xs font-semibold text-amber-800 bg-amber-500/15 border border-amber-300/60 px-3.5 py-2 rounded-2xl" }, "Cadastre pelo menos 2 pedidos para combinar notas diferentes na mesma folha A4.")) : (react_1.default.createElement(react_1.default.Fragment, null,
+                        react_1.default.createElement("label", { className: "text-xs font-bold text-slate-700 whitespace-nowrap" }, "Nota da Direita (2\u00AA metade da A4):"),
+                        react_1.default.createElement("select", { value: pairedNote?.id || '', onChange: (e) => setPairedNoteId(e.target.value), "aria-label": "Nota da Direita", className: `${inputClass} sm:w-80 !min-h-[40px] !py-1.5 !text-xs` }, availableSecondaryNotes.map((n) => (react_1.default.createElement("option", { key: n.id, value: n.id },
+                            "N\u00BA ",
+                            formatPedidoNumber(n.numero),
+                            " \u2014 ",
+                            n.clienteNome,
+                            " (",
+                            (0, financeEngine_1.formatBRL)(n.total),
+                            ")")))),
+                        pairedNote && (react_1.default.createElement("button", { type: "button", onClick: () => {
+                                const prevPrimary = previewNote.id;
+                                setPreviewNoteId(pairedNote.id);
+                                setPairedNoteId(prevPrimary);
+                            }, className: "liquid-glass-pill min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer" },
+                            react_1.default.createElement(lucide_react_1.ArrowLeftRight, { className: "w-3.5 h-3.5 text-indigo-600" }),
+                            react_1.default.createElement("span", null, "Inverter Lados")))))))),
+                react_1.default.createElement("div", { className: "space-y-5 pb-4" }, printMode === 'a5_single' ? (leftChunks.map((chunk, idx, arr) => (react_1.default.createElement(exports.PedidoA5Sheet, { key: `${previewNote.id}-a5-${idx}`, note: previewNote, itemsChunk: chunk, pageIndex: idx, totalPages: arr.length, emitter: emitter })))) : printMode === 'a4_dual_pair' && !pairedNote ? (react_1.default.createElement("div", { className: "liquid-glass rounded-[28px] p-10 text-center text-xs font-medium text-slate-600" }, "Selecione outra nota para visualizar a folha A4 dupla.")) : (Array.from({ length: sheetCount }).map((_, idx) => {
+                    const leftChunk = leftChunks[idx];
+                    const rightNote = printMode === 'a4_dual_pair' && pairedNote
+                        ? pairedNote
+                        : previewNote;
+                    const rightChunk = rightChunks[idx];
+                    const leftLabel = printMode === 'a4_dual_copy'
+                        ? `1ª Via — Cliente (Pedido Nº ${formatPedidoNumber(previewNote.numero)})`
+                        : `Esquerda — Pedido Nº ${formatPedidoNumber(previewNote.numero)} (${previewNote.clienteNome})`;
+                    const rightLabel = printMode === 'a4_dual_copy'
+                        ? '2ª Via — Empresa / Canhoto'
+                        : `Direita — Pedido Nº ${formatPedidoNumber(rightNote.numero)} (${rightNote.clienteNome})`;
+                    return (react_1.default.createElement("div", { key: `${previewNote.id}-${rightNote.id}-a4-${idx}`, className: "space-y-1.5" },
+                        react_1.default.createElement("div", { className: "max-w-[297mm] mx-auto grid grid-cols-1 md:grid-cols-2 gap-3 px-1 text-[11px] font-bold text-slate-700" },
+                            react_1.default.createElement("span", { className: "truncate" }, leftLabel),
+                            react_1.default.createElement("span", { className: "truncate md:text-right" }, rightLabel)),
+                        react_1.default.createElement("div", { className: "pedido-a4-screen-frame" },
+                            react_1.default.createElement("div", { className: "pedido-a4-screen-slot" }, leftChunk ? (react_1.default.createElement(exports.PedidoA5Sheet, { note: previewNote, itemsChunk: leftChunk, pageIndex: idx, totalPages: leftChunks.length, emitter: emitter, isPrintMode: true })) : (react_1.default.createElement("div", { className: "h-full min-h-[220px] flex items-center justify-center text-xs text-slate-400" }, "Folha em branco"))),
+                            react_1.default.createElement("div", { className: "pedido-a4-screen-slot" }, rightChunk ? (react_1.default.createElement(exports.PedidoA5Sheet, { note: rightNote, itemsChunk: rightChunk, pageIndex: idx, totalPages: rightChunks.length, emitter: emitter, isPrintMode: true })) : (react_1.default.createElement("div", { className: "h-full min-h-[220px] flex items-center justify-center text-xs text-slate-400" }, "Folha em branco"))))));
+                })))));
+        })()));
 };
 exports.NotesSection = NotesSection;
 
@@ -13634,7 +13855,8 @@ const App = () => {
             return db.companies;
         return db.companies.filter((c) => c.corporateName.toLowerCase().includes(q) ||
             c.cnpj.toLowerCase().includes(q) ||
-            c.contactName.toLowerCase().includes(q));
+            c.contactName.toLowerCase().includes(q) ||
+            (c.city || '').toLowerCase().includes(q));
     }, [db.companies, searchQuery]);
     const financials = (0, react_1.useMemo)(() => (0, financeEngine_1.computeFinancialBreakdown)(db.orders), [db.orders]);
     const nextOrderId = (0, react_1.useMemo)(() => (0, storageAdapter_1.getNextOrderId)(db), [db]);
@@ -15032,8 +15254,30 @@ const App = () => {
             showToast(err?.message || 'Erro ao remover pedido.', 'err');
         }
     };
-    const handleTriggerPrint = (0, react_1.useCallback)((note, emitter) => {
-        setPrintJob({ note, emitter });
+    (0, react_1.useEffect)(() => {
+        if (typeof document === 'undefined')
+            return;
+        const styleId = 'facasflow-print-page-style';
+        let styleEl = document.getElementById(styleId);
+        if (!styleEl) {
+            styleEl = document.createElement('style');
+            styleEl.id = styleId;
+            document.head.appendChild(styleEl);
+        }
+        styleEl.textContent =
+            printJob?.mode === 'a5_single'
+                ? '@page { size: A5 portrait; margin: 0; }'
+                : '@page { size: A4 landscape; margin: 5mm; }';
+    }, [printJob?.mode]);
+    (0, react_1.useEffect)(() => {
+        return () => {
+            if (typeof document === 'undefined')
+                return;
+            document.getElementById('facasflow-print-page-style')?.remove();
+        };
+    }, []);
+    const handleTriggerPrint = (0, react_1.useCallback)((job) => {
+        setPrintJob(job);
         if (printTimerRef.current) {
             window.clearTimeout(printTimerRef.current);
         }
@@ -15154,9 +15398,6 @@ const App = () => {
         !OPERATOR_ALLOWED_SECTIONS.includes(activeSection)
         ? 'esteira'
         : activeSection;
-    const printPages = printJob
-        ? (0, NotesSection_1.chunkNoteItems)(printJob.note.items, NotesSection_1.PEDIDO_A5_ROWS)
-        : [];
     return (react_1.default.createElement(react_1.default.Fragment, null,
         react_1.default.createElement("div", { className: "no-print min-h-[100dvh] text-slate-900 pb-24 relative selection:bg-indigo-500 selection:text-white" },
             react_1.default.createElement("div", { className: "blob blob-1" }),
@@ -15195,7 +15436,7 @@ const App = () => {
                                 setEditingOrder(null);
                                 setIsNewModalOpen(true);
                             }, onSelectCompany: (id) => setSelectedCompanyId(id) })),
-                        session.role === 'admin' && effectiveSection === 'empresas' && (react_1.default.createElement(CompaniesCrmSection_1.CompaniesCrmSection, { companies: filteredCompanies, orders: db.orders, selectedCompanyId: selectedCompanyId, onSelectCompany: setSelectedCompanyId, onAddCompany: handleAddCompany, onUpdateCompany: handleUpdateCompany, onDeleteCompany: handleDeleteCompany, onDeleteOrder: handleDeleteOrder })),
+                        session.role === 'admin' && effectiveSection === 'empresas' && (react_1.default.createElement(CompaniesCrmSection_1.CompaniesCrmSection, { companies: filteredCompanies, orders: db.orders, selectedCompanyId: selectedCompanyId, searchQuery: searchQuery, totalCompaniesCount: db.companies.length, onSelectCompany: setSelectedCompanyId, onAddCompany: handleAddCompany, onUpdateCompany: handleUpdateCompany, onDeleteCompany: handleDeleteCompany, onDeleteOrder: handleDeleteOrder })),
                         effectiveSection === 'esteira' && (react_1.default.createElement(ProductionKanban_1.ProductionKanban, { orders: filteredOrders, allOrders: db.orders, userRole: session.role, pendingOrderIds: pendingOrderIds, moveError: moveError, onMoveStage: handleMoveStage, onEditOrder: (order) => {
                                 setEditingOrder(order);
                                 setIsNewModalOpen(true);
@@ -15277,7 +15518,21 @@ const App = () => {
                     setIsNewModalOpen(false);
                     setEditingOrder(null);
                 }, companies: db.companies, existingOrders: db.orders, nextOrderId: nextOrderId, editingOrder: editingOrder, onSaveOrder: handleCreateOrderFull, onUpdateOrder: handleUpdateOrderFull }))),
-        printJob && (react_1.default.createElement("div", { className: "print-only-container" }, printPages.map((chunk, idx) => (react_1.default.createElement(NotesSection_1.PedidoA5Sheet, { key: `print-${printJob.note.id}-${idx}`, note: printJob.note, itemsChunk: chunk, pageIndex: idx, totalPages: printPages.length, emitter: printJob.emitter, isPrintMode: true })))))));
+        printJob &&
+            (() => {
+                const leftChunks = (0, NotesSection_1.chunkNoteItems)(printJob.primaryNote.items, NotesSection_1.PEDIDO_A5_ROWS);
+                if (printJob.mode === 'a5_single') {
+                    return (react_1.default.createElement("div", { className: "print-only-container print-layout-a5-single" }, leftChunks.map((chunk, idx) => (react_1.default.createElement(NotesSection_1.PedidoA5Sheet, { key: `print-a5-${printJob.primaryNote.id}-${idx}`, note: printJob.primaryNote, itemsChunk: chunk, pageIndex: idx, totalPages: leftChunks.length, emitter: printJob.emitter, isPrintMode: true })))));
+                }
+                const rightNote = printJob.mode === 'a4_dual_pair' && printJob.secondaryNote
+                    ? printJob.secondaryNote
+                    : printJob.primaryNote;
+                const rightChunks = (0, NotesSection_1.chunkNoteItems)(rightNote.items, NotesSection_1.PEDIDO_A5_ROWS);
+                const sheetCount = Math.max(leftChunks.length, rightChunks.length);
+                return (react_1.default.createElement("div", { className: "print-only-container print-layout-a4-dual" }, Array.from({ length: sheetCount }).map((_, idx) => (react_1.default.createElement("div", { key: `print-a4-sheet-${idx}`, className: "print-a4-sheet" },
+                    react_1.default.createElement("div", { className: "print-a4-slot" }, leftChunks[idx] && (react_1.default.createElement(NotesSection_1.PedidoA5Sheet, { note: printJob.primaryNote, itemsChunk: leftChunks[idx], pageIndex: idx, totalPages: leftChunks.length, emitter: printJob.emitter, isPrintMode: true }))),
+                    react_1.default.createElement("div", { className: "print-a4-slot" }, rightChunks[idx] && (react_1.default.createElement(NotesSection_1.PedidoA5Sheet, { note: rightNote, itemsChunk: rightChunks[idx], pageIndex: idx, totalPages: rightChunks.length, emitter: printJob.emitter, isPrintMode: true }))))))));
+            })()));
 };
 exports.App = App;
 exports.default = exports.App;
