@@ -44,7 +44,11 @@ function handleAuthenticatedApi(req, res) {
 
   // Enforce verified server-side session from securityMiddleware (never trust client role headers)
   const verifiedAuth = req.facasAuth;
-  if (!verifiedAuth || !verifiedAuth.session || verifiedAuth.session.role !== 'admin') {
+  if (
+    !verifiedAuth ||
+    !verifiedAuth.session ||
+    !(verifiedAuth.session.role === 'admin' || verifiedAuth.session.role === 'operador')
+  ) {
     res.writeHead(401, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',

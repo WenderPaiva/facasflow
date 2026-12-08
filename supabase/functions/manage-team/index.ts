@@ -93,14 +93,21 @@ Deno.serve(async (req: Request) => {
 
       const { data: createdProfile, error: profUpErr } = await supabaseAdmin
         .from("perfis")
-        .update({
-          empresa_id: empresaId,
-          nome: ownerName,
-          role,
-          cargo,
-          updated_by: caller.id,
-        })
-        .eq("id", created.user.id)
+        .upsert(
+          {
+            id: created.user.id,
+            empresa_id: empresaId,
+            nome: ownerName,
+            email,
+            role,
+            cargo,
+            ativo: true,
+            deleted_at: null,
+            created_by: caller.id,
+            updated_by: caller.id,
+          },
+          { onConflict: "id" }
+        )
         .select("*")
         .maybeSingle();
 
@@ -169,6 +176,14 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: "Membro não encontrado nesta empresa." }, 404);
       }
 
+      const { error: delAuthErr } = await supabaseAdmin.auth.admin.deleteUser(memberId);
+      if (delAuthErr) {
+        return jsonResponse(
+          { error: delAuthErr.message || "Não foi possível remover o usuário da autenticação." },
+          500
+        );
+      }
+
       await supabaseAdmin
         .from("perfis")
         .update({
@@ -179,7 +194,6 @@ Deno.serve(async (req: Request) => {
         .eq("id", memberId)
         .eq("empresa_id", empresaId);
 
-      await supabaseAdmin.auth.admin.deleteUser(memberId).catch(() => {});
       return jsonResponse({ status: "removed" });
     }
 

@@ -1527,7 +1527,12 @@ async function resolveStaticAdminSession(userId, fallbackEmail) {
     if (perfilErr || !perfil) {
         throw new Error('Acesso não autorizado.');
     }
-    if (perfil.role !== 'admin' || perfil.is_super_admin !== true) {
+    const normalizedRole = perfil.role === 'admin'
+        ? 'admin'
+        : perfil.role === 'operador'
+            ? 'operador'
+            : null;
+    if (!normalizedRole) {
         throw new Error('Acesso não autorizado.');
     }
     const [{ data: empresa }, { data: cfg }] = await Promise.all([
@@ -1537,11 +1542,13 @@ async function resolveStaticAdminSession(userId, fallbackEmail) {
             .eq('id', perfil.empresa_id)
             .is('deleted_at', null)
             .maybeSingle(),
-        sb
-            .from('configuracoes_empresa')
-            .select('preferencias')
-            .eq('empresa_id', perfil.empresa_id)
-            .maybeSingle(),
+        normalizedRole === 'admin'
+            ? sb
+                .from('configuracoes_empresa')
+                .select('preferencias')
+                .eq('empresa_id', perfil.empresa_id)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
     ]);
     const prefs = cfg?.preferencias;
     const brand = prefs && typeof prefs === 'object' && prefs.brand_identity && typeof prefs.brand_identity === 'object'
@@ -1556,10 +1563,15 @@ async function resolveStaticAdminSession(userId, fallbackEmail) {
         companyCnpj: typeof brand.cnpj === 'string' ? brand.cnpj : undefined,
         companyPhone: typeof brand.telefone === 'string' ? brand.telefone : undefined,
         companyAddress: typeof brand.endereco === 'string' ? brand.endereco : undefined,
-        ownerName: perfil.nome || (email.includes('@') ? email.split('@')[0] : 'Administrador'),
+        ownerName: perfil.nome ||
+            (email.includes('@')
+                ? email.split('@')[0]
+                : normalizedRole === 'operador'
+                    ? 'Operador'
+                    : 'Administrador'),
         email,
-        role: 'admin',
-        isSuperAdmin: true,
+        role: normalizedRole,
+        isSuperAdmin: normalizedRole === 'admin' && perfil.is_super_admin === true,
         jobTitle: perfil.cargo || undefined,
         loggedInAt: new Date().toISOString(),
     };

@@ -414,8 +414,10 @@ function getNormalizedSecretPath() {
   return stripped || '/acesso-restrito-ff';
 }
 
+const ALLOWED_LOGIN_ROLES = new Set(['admin', 'operador']);
+
 function isSingleAdminStrict() {
-  return String(process.env.SINGLE_ADMIN_STRICT ?? 'true').trim().toLowerCase() !== 'false';
+  return String(process.env.SINGLE_ADMIN_STRICT ?? 'false').trim().toLowerCase() === 'true';
 }
 
 function getSupabaseEnv() {
@@ -504,8 +506,13 @@ function decryptSessionToken(token, rootDir = DEFAULT_ROOT) {
     const parsed = JSON.parse(decrypted);
     if (!parsed || typeof parsed !== 'object') return null;
     if (typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) return null;
-    if (!parsed.session || parsed.session.role !== 'admin') return null;
-    if (isSingleAdminStrict() && parsed.session.isSuperAdmin !== true) return null;
+    if (!parsed.session || !ALLOWED_LOGIN_ROLES.has(parsed.session.role)) return null;
+    if (
+      isSingleAdminStrict() &&
+      (parsed.session.role !== 'admin' || parsed.session.isSuperAdmin !== true)
+    ) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;
@@ -681,8 +688,17 @@ async function fetchProfileAndCompany(supabaseUrl, publishableKey, accessToken, 
     return { status: 'forbidden' };
   }
 
+  const normalizedRole =
+    perfil.role === 'admin'
+      ? 'admin'
+      : perfil.role === 'operador'
+        ? 'operador'
+        : null;
   const strict = isSingleAdminStrict();
-  if (perfil.role !== 'admin' || (strict && perfil.is_super_admin !== true)) {
+  if (
+    !normalizedRole ||
+    (strict && (normalizedRole !== 'admin' || perfil.is_super_admin !== true))
+  ) {
     return { status: 'forbidden' };
   }
 
@@ -701,21 +717,23 @@ async function fetchProfileAndCompany(supabaseUrl, publishableKey, accessToken, 
   }
 
   let brandIdentity = {};
-  try {
-    const cfgRes = await fetch(
-      `${supabaseUrl}/rest/v1/configuracoes_empresa?empresa_id=eq.${encodeURIComponent(perfil.empresa_id)}&select=preferencias`,
-      { method: 'GET', headers }
-    );
-    if (cfgRes.ok) {
-      const cfgRows = await cfgRes.json().catch(() => []);
-      const cfg = Array.isArray(cfgRows) ? cfgRows[0] : null;
-      const prefs = cfg && cfg.preferencias;
-      if (prefs && typeof prefs === 'object' && prefs.brand_identity && typeof prefs.brand_identity === 'object') {
-        brandIdentity = prefs.brand_identity;
+  if (normalizedRole === 'admin') {
+    try {
+      const cfgRes = await fetch(
+        `${supabaseUrl}/rest/v1/configuracoes_empresa?empresa_id=eq.${encodeURIComponent(perfil.empresa_id)}&select=preferencias`,
+        { method: 'GET', headers }
+      );
+      if (cfgRes.ok) {
+        const cfgRows = await cfgRes.json().catch(() => []);
+        const cfg = Array.isArray(cfgRows) ? cfgRows[0] : null;
+        const prefs = cfg && cfg.preferencias;
+        if (prefs && typeof prefs === 'object' && prefs.brand_identity && typeof prefs.brand_identity === 'object') {
+          brandIdentity = prefs.brand_identity;
+        }
       }
+    } catch {
+      // non-blocking
     }
-  } catch {
-    // non-blocking
   }
 
   const email = perfil.email || fallbackEmail || '';
@@ -727,10 +745,16 @@ async function fetchProfileAndCompany(supabaseUrl, publishableKey, accessToken, 
     companyCnpj: typeof brandIdentity.cnpj === 'string' ? brandIdentity.cnpj : undefined,
     companyPhone: typeof brandIdentity.telefone === 'string' ? brandIdentity.telefone : undefined,
     companyAddress: typeof brandIdentity.endereco === 'string' ? brandIdentity.endereco : undefined,
-    ownerName: perfil.nome || (email.includes('@') ? email.split('@')[0] : 'Administrador'),
+    ownerName:
+      perfil.nome ||
+      (email.includes('@')
+        ? email.split('@')[0]
+        : normalizedRole === 'operador'
+          ? 'Operador'
+          : 'Administrador'),
     email,
-    role: 'admin',
-    isSuperAdmin: Boolean(perfil.is_super_admin),
+    role: normalizedRole,
+    isSuperAdmin: normalizedRole === 'admin' && Boolean(perfil.is_super_admin),
     jobTitle: perfil.cargo || undefined,
     loggedInAt: new Date().toISOString(),
   };
@@ -1283,7 +1307,7 @@ function createSecurityMiddleware(options = {}) {
     // 7. Protect ALL other /api/* routes (never trust client headers like X-FacasFlow-Role)
     if (strippedPath === '/api' || strippedPath.startsWith('/api/')) {
       const auth = getVerifiedSession(req);
-      if (!auth || !auth.session || auth.session.role !== 'admin') {
+      if (!auth || !auth.session || !ALLOWED_LOGIN_ROLES.has(auth.session.role)) {
         sendJson(res, 401, { error: 'Não autenticado.' });
         return;
       }

@@ -252,8 +252,8 @@ async function applyRuntimeAuthSession(data: AuthEndpointResponse): Promise<Auth
 
 // ---------------------------------------------------------------------------
 // Modo estático (GitHub Pages): autenticação 100% client-side via Supabase Auth.
-// Replica as mesmas regras do securityMiddleware (Single-Admin Lock):
-// somente perfil ativo com role 'admin' e is_super_admin = true pode entrar.
+// Permite login de membros ativos da empresa (admin e operador); cadastro
+// público segue bloqueado no banco e apenas super_admin acessa recursos globais.
 // ---------------------------------------------------------------------------
 async function resolveStaticAdminSession(
   userId: string,
@@ -271,7 +271,13 @@ async function resolveStaticAdminSession(
   if (perfilErr || !perfil) {
     throw new Error('Acesso não autorizado.');
   }
-  if (perfil.role !== 'admin' || perfil.is_super_admin !== true) {
+  const normalizedRole: UserRole | null =
+    perfil.role === 'admin'
+      ? 'admin'
+      : perfil.role === 'operador'
+        ? 'operador'
+        : null;
+  if (!normalizedRole) {
     throw new Error('Acesso não autorizado.');
   }
 
@@ -282,11 +288,13 @@ async function resolveStaticAdminSession(
       .eq('id', perfil.empresa_id)
       .is('deleted_at', null)
       .maybeSingle(),
-    sb
-      .from('configuracoes_empresa')
-      .select('preferencias')
-      .eq('empresa_id', perfil.empresa_id)
-      .maybeSingle(),
+    normalizedRole === 'admin'
+      ? sb
+          .from('configuracoes_empresa')
+          .select('preferencias')
+          .eq('empresa_id', perfil.empresa_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   const prefs = (cfg as any)?.preferencias;
@@ -304,10 +312,16 @@ async function resolveStaticAdminSession(
     companyCnpj: typeof brand.cnpj === 'string' ? brand.cnpj : undefined,
     companyPhone: typeof brand.telefone === 'string' ? brand.telefone : undefined,
     companyAddress: typeof brand.endereco === 'string' ? brand.endereco : undefined,
-    ownerName: perfil.nome || (email.includes('@') ? email.split('@')[0] : 'Administrador'),
+    ownerName:
+      perfil.nome ||
+      (email.includes('@')
+        ? email.split('@')[0]
+        : normalizedRole === 'operador'
+          ? 'Operador'
+          : 'Administrador'),
     email,
-    role: 'admin',
-    isSuperAdmin: true,
+    role: normalizedRole,
+    isSuperAdmin: normalizedRole === 'admin' && perfil.is_super_admin === true,
     jobTitle: perfil.cargo || undefined,
     loggedInAt: new Date().toISOString(),
   };
